@@ -3,33 +3,132 @@
 from __future__ import annotations
 
 import os
-import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-from typing import Any, Dict, Optional
+from typing import Any
 
-# Allow running both as `python src/v_downloader.py` and as a bundled app.
-CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-PARENT_DIR = os.path.dirname(CURRENT_DIR)
-BUNDLE_DIR = getattr(sys, "_MEIPASS", None)
-for _path in (CURRENT_DIR, PARENT_DIR, BUNDLE_DIR):
-    if _path and _path not in sys.path:
-        sys.path.insert(0, _path)
-
-try:
-    from config import AppConfig, validate_download_dir
-    from downloader import VideoDownloaderService
-    from errors import (
+if __package__:
+    from .config import AppConfig, validate_download_dir
+    from .constants import (
+        APP_HEADING,
+        APP_SUBTITLE,
+        BIND_CONTROL_V,
+        BIND_RIGHT_CLICK,
+        BUTTON_CHANGE_FOLDER,
+        BUTTON_CURSOR,
+        BUTTON_RELIEF,
+        BUTTON_START_DOWNLOAD,
+        COLOR_GRAY,
+        COLOR_PRIMARY,
+        COLOR_PRIMARY_ACTIVE,
+        COLOR_WHITE,
+        DIALOG_DOWNLOAD_ERROR_TITLE,
+        DIALOG_FFMPEG_ERROR_TITLE,
+        DIALOG_INPUT_ERROR_TITLE,
+        DIALOG_INVALID_FOLDER_TITLE,
+        DIALOG_SUCCESS_MESSAGE,
+        DIALOG_SUCCESS_TITLE,
+        DIALOG_UNEXPECTED_ERROR_TITLE,
+        EVENT_COPY,
+        EVENT_CUT,
+        EVENT_PASTE,
+        FONT_DOWNLOAD_BUTTON,
+        FONT_ENTRY,
+        FONT_FIELD_LABEL,
+        FONT_LOG,
+        FONT_PATH_LABEL,
+        FONT_PATH_VALUE,
+        FONT_STATUS,
+        FONT_SUBTITLE,
+        FONT_TITLE,
+        LABEL_SAVE_PATH,
+        LABEL_VIDEO_URL,
+        LOG_DOWNLOAD_STARTED,
+        LOG_DOWNLOAD_SUCCESS,
+        LOG_PREFIX_ERROR,
+        LOG_PREFIX_FFMPEG,
+        MENU_COPY,
+        MENU_CUT,
+        MENU_PASTE,
+        PROGRESS_KEY_DOWNLOADED_BYTES,
+        PROGRESS_KEY_STATUS,
+        PROGRESS_KEY_TOTAL_BYTES,
+        PROGRESS_KEY_TOTAL_BYTES_ESTIMATE,
+        PROGRESS_STATUS_DOWNLOADING,
+        PROGRESS_STATUS_FINISHED,
+        STATUS_DOWNLOAD_COMPLETE,
+        STATUS_DOWNLOAD_FAILED,
+        STATUS_DOWNLOAD_PROGRESS,
+        STATUS_PREPARING,
+        STATUS_PROCESSING,
+        STATUS_READY,
+    )
+    from .downloader import VideoDownloaderService
+    from .errors import (
         DownloadDirectoryError,
         FFmpegNotFoundError,
         InvalidURLError,
         VDownloaderError,
     )
-except ImportError:
-    from .config import AppConfig, validate_download_dir
-    from .downloader import VideoDownloaderService
-    from .errors import (
+else:
+    from config import AppConfig, validate_download_dir
+    from constants import (
+        APP_HEADING,
+        APP_SUBTITLE,
+        BIND_CONTROL_V,
+        BIND_RIGHT_CLICK,
+        BUTTON_CHANGE_FOLDER,
+        BUTTON_CURSOR,
+        BUTTON_RELIEF,
+        BUTTON_START_DOWNLOAD,
+        COLOR_GRAY,
+        COLOR_PRIMARY,
+        COLOR_PRIMARY_ACTIVE,
+        COLOR_WHITE,
+        DIALOG_DOWNLOAD_ERROR_TITLE,
+        DIALOG_FFMPEG_ERROR_TITLE,
+        DIALOG_INPUT_ERROR_TITLE,
+        DIALOG_INVALID_FOLDER_TITLE,
+        DIALOG_SUCCESS_MESSAGE,
+        DIALOG_SUCCESS_TITLE,
+        DIALOG_UNEXPECTED_ERROR_TITLE,
+        EVENT_COPY,
+        EVENT_CUT,
+        EVENT_PASTE,
+        FONT_DOWNLOAD_BUTTON,
+        FONT_ENTRY,
+        FONT_FIELD_LABEL,
+        FONT_LOG,
+        FONT_PATH_LABEL,
+        FONT_PATH_VALUE,
+        FONT_STATUS,
+        FONT_SUBTITLE,
+        FONT_TITLE,
+        LABEL_SAVE_PATH,
+        LABEL_VIDEO_URL,
+        LOG_DOWNLOAD_STARTED,
+        LOG_DOWNLOAD_SUCCESS,
+        LOG_PREFIX_ERROR,
+        LOG_PREFIX_FFMPEG,
+        MENU_COPY,
+        MENU_CUT,
+        MENU_PASTE,
+        PROGRESS_KEY_DOWNLOADED_BYTES,
+        PROGRESS_KEY_STATUS,
+        PROGRESS_KEY_TOTAL_BYTES,
+        PROGRESS_KEY_TOTAL_BYTES_ESTIMATE,
+        PROGRESS_STATUS_DOWNLOADING,
+        PROGRESS_STATUS_FINISHED,
+        STATUS_DOWNLOAD_COMPLETE,
+        STATUS_DOWNLOAD_FAILED,
+        STATUS_DOWNLOAD_PROGRESS,
+        STATUS_PREPARING,
+        STATUS_PROCESSING,
+        STATUS_READY,
+    )
+    from downloader import VideoDownloaderService
+    from errors import (
         DownloadDirectoryError,
         FFmpegNotFoundError,
         InvalidURLError,
@@ -38,162 +137,268 @@ except ImportError:
 
 
 class VDownloaderApp:
-    """Main application window."""
+    """Main application window of the video downloader.
 
-    def __init__(self, root: tk.Tk, config: Optional[AppConfig] = None) -> None:
+    Attributes:
+        root (tk.Tk): Root widget that hosts the application.
+        config (AppConfig): Title, geometry, and default download path.
+        save_path (str): Currently selected download directory.
+
+    """
+
+    def __init__(self, root: tk.Tk, config: AppConfig | None = None) -> None:
+        """Create the window and build all of its widgets.
+
+        Args:
+            root (tk.Tk): Root widget to attach the UI to.
+            config (AppConfig | None): UI configuration. A default
+                configuration is used when omitted.
+
+        """
         self.root = root
         self.config = config or AppConfig()
         self.save_path = self._init_save_path(self.config.default_download_dir)
-        self._download_thread: Optional[threading.Thread] = None
+        self._download_thread: threading.Thread | None = None
 
         self._configure_window()
         self._build_ui()
 
     def _init_save_path(self, default_path: str) -> str:
+        """Determine the initial download directory.
+
+        Args:
+            default_path (str): Preferred directory from the configuration.
+
+        Returns:
+            str: The validated preferred directory, or the user's home
+            directory if validation fails.
+
+        """
         try:
             return validate_download_dir(default_path)
         except DownloadDirectoryError:
             return os.path.expanduser("~")
 
     def _configure_window(self) -> None:
+        """Apply title, geometry, and resize rules to the root window."""
         self.root.title(self.config.app_title)
         self.root.geometry(self.config.window_size)
         self.root.resizable(False, False)
 
     def _build_ui(self) -> None:
+        """Create and pack all widgets of the main window."""
         title = tk.Label(
             self.root,
-            text="V VIDEO DOWNLOADER",
-            font=("Segoe UI", 20, "bold"),
+            text=APP_HEADING,
+            font=FONT_TITLE,
         )
         title.pack(pady=(25, 5))
 
         subtitle = tk.Label(
             self.root,
-            text="Videos einfach herunterladen",
-            font=("Segoe UI", 10),
+            text=APP_SUBTITLE,
+            font=FONT_SUBTITLE,
         )
         subtitle.pack(pady=(0, 25))
 
         tk.Label(
             self.root,
-            text="Video-URL",
-            font=("Segoe UI", 10, "bold"),
+            text=LABEL_VIDEO_URL,
+            font=FONT_FIELD_LABEL,
         ).pack(anchor="w", padx=40)
 
-        self.url_entry = tk.Entry(self.root, font=("Segoe UI", 11), width=60)
+        self.url_entry = tk.Entry(self.root, font=FONT_ENTRY, width=60)
         self.url_entry.pack(padx=40, pady=8, ipady=7)
-        self.url_entry.bind("<Control-v>", lambda _event: self.url_entry.event_generate("<<Paste>>"))
+        self.url_entry.bind(
+            BIND_CONTROL_V,
+            lambda _event: self.url_entry.event_generate(EVENT_PASTE),
+        )
         self._build_context_menu()
 
         path_frame = tk.Frame(self.root)
         path_frame.pack(fill="x", padx=40, pady=10)
 
-        tk.Label(path_frame, text="Speicherort:", font=("Segoe UI", 9, "bold")).pack(side="left")
-        self.path_label = tk.Label(path_frame, text=self.save_path, font=("Segoe UI", 8), fg="gray")
+        tk.Label(
+            path_frame, text=LABEL_SAVE_PATH, font=FONT_PATH_LABEL
+        ).pack(side="left")
+        self.path_label = tk.Label(
+            path_frame,
+            text=self.save_path,
+            font=FONT_PATH_VALUE,
+            fg=COLOR_GRAY,
+        )
         self.path_label.pack(side="left", padx=8)
-        tk.Button(path_frame, text="Ändern", command=self.select_folder).pack(side="right")
+        tk.Button(
+            path_frame, text=BUTTON_CHANGE_FOLDER, command=self.select_folder
+        ).pack(side="right")
 
         self.download_button = tk.Button(
             self.root,
-            text="DOWNLOAD STARTEN",
-            font=("Segoe UI", 11, "bold"),
-            bg="#2563eb",
-            fg="white",
-            activebackground="#1d4ed8",
-            activeforeground="white",
-            relief="flat",
-            cursor="hand2",
+            text=BUTTON_START_DOWNLOAD,
+            font=FONT_DOWNLOAD_BUTTON,
+            bg=COLOR_PRIMARY,
+            fg=COLOR_WHITE,
+            activebackground=COLOR_PRIMARY_ACTIVE,
+            activeforeground=COLOR_WHITE,
+            relief=BUTTON_RELIEF,
+            cursor=BUTTON_CURSOR,
             command=self.start_download,
         )
         self.download_button.pack(fill="x", padx=40, pady=15, ipady=10)
 
-        self.progress = ttk.Progressbar(self.root, length=500, mode="determinate")
+        self.progress = ttk.Progressbar(
+            self.root, length=500, mode="determinate"
+        )
         self.progress.pack(padx=40, pady=10)
 
-        self.status_label = tk.Label(self.root, text="Bereit", font=("Segoe UI", 9), fg="gray")
+        self.status_label = tk.Label(
+            self.root, text=STATUS_READY, font=FONT_STATUS, fg=COLOR_GRAY
+        )
         self.status_label.pack()
 
-        self.log_text = tk.Text(self.root, height=5, font=("Consolas", 9), state="disabled")
+        self.log_text = tk.Text(
+            self.root, height=5, font=FONT_LOG, state="disabled"
+        )
         self.log_text.pack(fill="both", padx=40, pady=15)
 
     def _build_context_menu(self) -> None:
+        """Attach a cut/copy/paste menu to the URL entry."""
         self.context_menu = tk.Menu(self.root, tearoff=0)
         self.context_menu.add_command(
-            label="Ausschneiden",
-            command=lambda: self.url_entry.event_generate("<<Cut>>"),
+            label=MENU_CUT,
+            command=lambda: self.url_entry.event_generate(EVENT_CUT),
         )
         self.context_menu.add_command(
-            label="Kopieren",
-            command=lambda: self.url_entry.event_generate("<<Copy>>"),
+            label=MENU_COPY,
+            command=lambda: self.url_entry.event_generate(EVENT_COPY),
         )
         self.context_menu.add_command(
-            label="Einfügen",
-            command=lambda: self.url_entry.event_generate("<<Paste>>"),
+            label=MENU_PASTE,
+            command=lambda: self.url_entry.event_generate(EVENT_PASTE),
         )
 
         def show_context_menu(event: tk.Event) -> None:
+            """Open the context menu at the pointer position.
+
+            Args:
+                event (tk.Event): Right-click event carrying the screen
+                    coordinates of the pointer.
+
+            """
             self.url_entry.focus_set()
             self.context_menu.tk_popup(event.x_root, event.y_root)
             self.context_menu.grab_release()
 
-        self.url_entry.bind("<Button-3>", show_context_menu)
+        self.url_entry.bind(BIND_RIGHT_CLICK, show_context_menu)
 
     def select_folder(self) -> None:
+        """Prompt for a folder and update the selected download path.
+
+        Cancelled or invalid selections leave the current path unchanged.
+        """
         folder = filedialog.askdirectory()
         if not folder:
             return
         try:
             self.save_path = validate_download_dir(folder)
         except DownloadDirectoryError as exc:
-            messagebox.showerror("Ungültiger Speicherort", str(exc))
+            messagebox.showerror(DIALOG_INVALID_FOLDER_TITLE, str(exc))
             return
         self.path_label.config(text=self.save_path)
 
     def write_log(self, text: str) -> None:
+        """Schedule a log line to be appended on the UI thread.
+
+        Args:
+            text (str): Message to append to the log widget.
+
+        """
         self.root.after(0, self._write_log, text)
 
     def _write_log(self, text: str) -> None:
+        """Append a line to the log widget and scroll to the end.
+
+        Args:
+            text (str): Message to append.
+
+        """
         self.log_text.config(state="normal")
         self.log_text.insert("end", text + "\n")
         self.log_text.see("end")
         self.log_text.config(state="disabled")
 
     def set_status(self, text: str) -> None:
+        """Schedule a status-label update on the UI thread.
+
+        Args:
+            text (str): New text for the status label.
+
+        """
         self.root.after(0, lambda: self.status_label.config(text=text))
 
     def set_progress(self, value: float) -> None:
+        """Schedule a progress-bar update on the UI thread.
+
+        Args:
+            value (float): Progress percentage between 0 and 100.
+
+        """
         self.root.after(0, lambda: self.progress.config(value=value))
 
     def set_download_enabled(self, enabled: bool) -> None:
+        """Schedule the download button's state on the UI thread.
+
+        Args:
+            enabled (bool): True enables the button, False disables it.
+
+        """
         state = "normal" if enabled else "disabled"
         self.root.after(0, lambda: self.download_button.config(state=state))
 
-    def progress_hook(self, data: Dict[str, Any]) -> None:
-        status = data.get("status")
-        if status == "downloading":
-            total = data.get("total_bytes") or data.get("total_bytes_estimate") or 0
-            downloaded = data.get("downloaded_bytes", 0)
+    def progress_hook(self, data: dict[str, Any]) -> None:
+        """Translate a yt-dlp progress event into UI updates.
+
+        Args:
+            data (dict[str, Any]): Progress payload from yt-dlp. Relevant
+                keys are ``status``, ``total_bytes``,
+                ``total_bytes_estimate``, and ``downloaded_bytes``.
+
+        """
+        status = data.get(PROGRESS_KEY_STATUS)
+        if status == PROGRESS_STATUS_DOWNLOADING:
+            total = (
+                data.get(PROGRESS_KEY_TOTAL_BYTES)
+                or data.get(PROGRESS_KEY_TOTAL_BYTES_ESTIMATE)
+                or 0
+            )
+            downloaded = data.get(PROGRESS_KEY_DOWNLOADED_BYTES, 0)
             if total:
                 percent = (downloaded / total) * 100
                 self.set_progress(percent)
-                self.set_status(f"Download: {percent:.1f}%")
-        elif status == "finished":
-            self.set_status("Video wird verarbeitet...")
+                self.set_status(
+                    STATUS_DOWNLOAD_PROGRESS.format(percent=percent)
+                )
+        elif status == PROGRESS_STATUS_FINISHED:
+            self.set_status(STATUS_PROCESSING)
 
     def start_download(self) -> None:
+        """Validate the input and start the download in a worker thread.
+
+        Invalid input is reported in a message box without starting a
+        thread.
+        """
         url = self.url_entry.get().strip()
         try:
             valid_url = VideoDownloaderService.validate_url(url)
             self.save_path = validate_download_dir(self.save_path)
         except (InvalidURLError, DownloadDirectoryError) as exc:
-            messagebox.showwarning("Eingabefehler", str(exc))
+            messagebox.showwarning(DIALOG_INPUT_ERROR_TITLE, str(exc))
             return
 
         self.set_download_enabled(False)
         self.set_progress(0)
-        self.set_status("Download wird vorbereitet...")
-        self.write_log("Download wird gestartet...")
+        self.set_status(STATUS_PREPARING)
+        self.write_log(LOG_DOWNLOAD_STARTED)
 
         self._download_thread = threading.Thread(
             target=self._run_download,
@@ -203,6 +408,12 @@ class VDownloaderApp:
         self._download_thread.start()
 
     def _run_download(self, url: str) -> None:
+        """Run the download service and report its outcome in the UI.
+
+        Args:
+            url (str): Validated video URL to download.
+
+        """
         try:
             service = VideoDownloaderService(
                 self.save_path,
@@ -211,26 +422,50 @@ class VDownloaderApp:
             )
             service.download(url)
         except FFmpegNotFoundError as exc:
-            self._handle_error("FFmpeg nicht gefunden", exc, log_prefix="FFmpeg-Fehler")
+            self._handle_error(
+                DIALOG_FFMPEG_ERROR_TITLE,
+                exc,
+                log_prefix=LOG_PREFIX_FFMPEG,
+            )
         except VDownloaderError as exc:
-            self._handle_error("Download-Fehler", exc)
-        except Exception as exc:  # noqa: BLE001 - final safety net for UI thread boundary
-            self._handle_error("Unerwarteter Fehler", exc)
+            self._handle_error(DIALOG_DOWNLOAD_ERROR_TITLE, exc)
+        except Exception as exc:  # noqa: BLE001 - safety net at UI boundary
+            self._handle_error(DIALOG_UNEXPECTED_ERROR_TITLE, exc)
         else:
-            self.write_log("Download erfolgreich!")
-            self.set_status("Download abgeschlossen!")
-            self.root.after(0, lambda: messagebox.showinfo("Erfolg", "Video wurde heruntergeladen!"))
+            self.write_log(LOG_DOWNLOAD_SUCCESS)
+            self.set_status(STATUS_DOWNLOAD_COMPLETE)
+            self.root.after(
+                0,
+                lambda: messagebox.showinfo(
+                    DIALOG_SUCCESS_TITLE, DIALOG_SUCCESS_MESSAGE
+                ),
+            )
         finally:
             self.set_download_enabled(True)
 
-    def _handle_error(self, title: str, exc: Exception, *, log_prefix: str = "Fehler") -> None:
+    def _handle_error(
+        self,
+        title: str,
+        exc: Exception,
+        *,
+        log_prefix: str = LOG_PREFIX_ERROR,
+    ) -> None:
+        """Report an error through the log, status label, and dialog.
+
+        Args:
+            title (str): Title of the error dialog.
+            exc (Exception): Error whose message will be displayed.
+            log_prefix (str): Prefix used for the log entry.
+
+        """
         message = str(exc)
         self.write_log(f"{log_prefix}: {message}")
-        self.set_status("Download fehlgeschlagen")
+        self.set_status(STATUS_DOWNLOAD_FAILED)
         self.root.after(0, lambda: messagebox.showerror(title, message))
 
 
 def main() -> None:
+    """Create the root window and run the Tkinter event loop."""
     root = tk.Tk()
     VDownloaderApp(root)
     root.mainloop()

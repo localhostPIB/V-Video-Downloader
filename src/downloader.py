@@ -2,81 +2,183 @@
 
 from __future__ import annotations
 
-import os
-from typing import Any, Callable, Dict, Optional
+from collections.abc import Callable
+from typing import Any
 
 import certifi
 import yt_dlp
+from yt_dlp.utils import DownloadError as YtDlpDownloadError
 
-try:
+if __package__:
     from .config import resolve_ffmpeg_location, validate_download_dir
+    from .constants import (
+        ERROR_DOWNLOAD_FAILED,
+        ERROR_DOWNLOAD_FILESYSTEM,
+        ERROR_DOWNLOAD_UNEXPECTED,
+        ERROR_URL_MISSING,
+        ERROR_URL_SCHEME,
+        LOG_FFMPEG_FOUND,
+        LOG_SAVE_PATH,
+        MERGE_OUTPUT_FORMAT,
+        NO_PLAYLIST,
+        OUTPUT_TEMPLATE,
+        URL_SCHEMES,
+        VIDEO_FORMAT,
+    )
     from .errors import DownloadError, InvalidURLError
-except ImportError:  # Allows running as a script from src/
+else:
     from config import resolve_ffmpeg_location, validate_download_dir
+    from constants import (
+        ERROR_DOWNLOAD_FAILED,
+        ERROR_DOWNLOAD_FILESYSTEM,
+        ERROR_DOWNLOAD_UNEXPECTED,
+        ERROR_URL_MISSING,
+        ERROR_URL_SCHEME,
+        LOG_FFMPEG_FOUND,
+        LOG_SAVE_PATH,
+        MERGE_OUTPUT_FORMAT,
+        NO_PLAYLIST,
+        OUTPUT_TEMPLATE,
+        URL_SCHEMES,
+        VIDEO_FORMAT,
+    )
     from errors import DownloadError, InvalidURLError
 
 
-ProgressCallback = Callable[[Dict[str, Any]], None]
+ProgressCallback = Callable[[dict[str, Any]], None]
 LogCallback = Callable[[str], None]
 
 
 class VideoDownloaderService:
-    """Encapsulates video download logic and dependency validation."""
+    """Encapsulate yt-dlp configuration and download execution.
+
+    Attributes:
+        save_path (str): Validated directory for downloaded files.
+        ffmpeg_location (str): Directory containing the FFmpeg binaries.
+        progress_callback (ProgressCallback | None): Receives yt-dlp
+            progress events when provided.
+        log_callback (LogCallback | None): Receives log messages when
+            provided.
+
+    """
 
     def __init__(
         self,
         save_path: str,
         *,
-        progress_callback: Optional[ProgressCallback] = None,
-        log_callback: Optional[LogCallback] = None,
+        progress_callback: ProgressCallback | None = None,
+        log_callback: LogCallback | None = None,
     ) -> None:
+        """Initialize the service with a validated output directory.
+
+        Args:
+            save_path (str): Directory where downloads will be saved.
+            progress_callback (ProgressCallback | None): Receives yt-dlp
+                progress dictionaries. Optional.
+            log_callback (LogCallback | None): Receives human-readable
+                log messages. Optional.
+
+        Raises:
+            DownloadDirectoryError: If ``save_path`` is invalid.
+            FFmpegNotFoundError: If no usable FFmpeg installation exists.
+
+        """
         self.save_path = validate_download_dir(save_path)
         self.ffmpeg_location = resolve_ffmpeg_location()
         self.progress_callback = progress_callback
         self.log_callback = log_callback
 
     def _log(self, message: str) -> None:
-        if self.log_callback:
+        """Forward a message to the configured log callback.
+
+        Args:
+            message (str): Text to log.
+
+        """
+        if self.log_callback is not None:
             self.log_callback(message)
 
-    def _progress_hook(self, data: Dict[str, Any]) -> None:
-        if self.progress_callback:
+    def _progress_hook(self, data: dict[str, Any]) -> None:
+        """Forward a yt-dlp progress event to the UI callback.
+
+        Args:
+            data (dict[str, Any]): Progress payload emitted by yt-dlp.
+
+        """
+        if self.progress_callback is not None:
             self.progress_callback(data)
 
     @staticmethod
     def validate_url(url: str) -> str:
+        """Validate and normalize a video URL.
+
+        Args:
+            url (str): Raw URL entered by the user.
+
+        Returns:
+            str: The trimmed URL with an ``http://`` or ``https://``
+            scheme.
+
+        Raises:
+            InvalidURLError: If the URL is empty or uses another scheme.
+
+        """
         if not url or not url.strip():
-            raise InvalidURLError("Bitte eine Video-URL eingeben.")
+            raise InvalidURLError(ERROR_URL_MISSING)
         normalized = url.strip()
-        if not (normalized.startswith("http://") or normalized.startswith("https://")):
-            raise InvalidURLError("Die URL muss mit http:// oder https:// beginnen.")
+        if not normalized.startswith(URL_SCHEMES):
+            raise InvalidURLError(ERROR_URL_SCHEME)
         return normalized
 
-    def build_options(self) -> Dict[str, Any]:
+    def build_options(self) -> dict[str, Any]:
+        """Build the option dictionary passed to yt-dlp.
+
+        Returns:
+            dict[str, Any]: Options for the output template, format
+            selection, FFmpeg location, progress hooks, and certificates.
+
+        """
         return {
-            "outtmpl": os.path.join(self.save_path, "%(title)s.%(ext)s"),
-            "format": "bestvideo+bestaudio/best",
-            "merge_output_format": "mp4",
+            "outtmpl": OUTPUT_TEMPLATE,
+            "format": VIDEO_FORMAT,
+            "merge_output_format": MERGE_OUTPUT_FORMAT,
             "ca_certs": certifi.where(),
             "ffmpeg_location": self.ffmpeg_location,
             "progress_hooks": [self._progress_hook],
-            "noplaylist": True,
+            "noplaylist": NO_PLAYLIST,
         }
 
     def download(self, url: str) -> None:
-        """Download a single video from the given URL."""
-        valid_url = self.validate_url(url)
-        options = self.build_options()
+        """Download a single video to the configured directory.
 
-        self._log(f"FFmpeg gefunden: {self.ffmpeg_location}")
-        self._log(f"Speicherort: {self.save_path}")
+        Args:
+            url (str): URL of the video to download.
+
+        Raises:
+            InvalidURLError: If ``url`` is invalid.
+            DownloadError: If yt-dlp, the filesystem, or an unexpected
+                error aborts the download.
+
+        """
+        valid_url = self.validate_url(url)
+        # yt-dlp's type stubs model options as a strict TypedDict.
+        options: Any = self.build_options()
+
+        self._log(LOG_FFMPEG_FOUND.format(location=self.ffmpeg_location))
+        self._log(LOG_SAVE_PATH.format(path=self.save_path))
 
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.download([valid_url])
-        except yt_dlp.utils.DownloadError as exc:
-            raise DownloadError(f"Download fehlgeschlagen: {exc}") from exc
+        except YtDlpDownloadError as exc:
+            raise DownloadError(
+                ERROR_DOWNLOAD_FAILED.format(error=exc)
+            ) from exc
         except OSError as exc:
-            raise DownloadError(f"Dateisystemfehler beim Download: {exc}") from exc
-        except Exception as exc:  # noqa: BLE001 - surface unexpected errors in UI
-            raise DownloadError(f"Unerwarteter Fehler beim Download: {exc}") from exc
+            raise DownloadError(
+                ERROR_DOWNLOAD_FILESYSTEM.format(error=exc)
+            ) from exc
+        except Exception as exc:  # noqa: BLE001 - unexpected errors -> UI
+            raise DownloadError(
+                ERROR_DOWNLOAD_UNEXPECTED.format(error=exc)
+            ) from exc

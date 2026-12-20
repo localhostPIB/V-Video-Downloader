@@ -39,6 +39,7 @@ Python dependencies are listed in `requirements.txt`:
     ├── v_downloader.py    # Tkinter GUI entry point
     ├── downloader.py      # Download logic (yt-dlp)
     ├── config.py          # App config and path/FFmpeg resolution
+    ├── constants.py       # Shared constants and UI texts
     └── errors.py          # Custom application errors
 ```
 
