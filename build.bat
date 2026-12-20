@@ -32,6 +32,10 @@ venv\Scripts\python.exe -m PyInstaller ^
     --hidden-import downloader ^
     --hidden-import errors ^
     --hidden-import constants ^
+    --hidden-import i18n ^
+    --hidden-import locales ^
+    --hidden-import locales.de ^
+    --hidden-import locales.en ^
     --collect-all yt_dlp ^
     --collect-data certifi ^
     --add-binary "ffmpeg\ffmpeg.exe;ffmpeg" ^

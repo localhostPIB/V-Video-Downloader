@@ -8,6 +8,7 @@ import sys
 from dataclasses import dataclass
 
 if __package__:
+    from . import i18n
     from .constants import (
         APP_TITLE,
         DOWNLOADS_DIR_NAME,
@@ -21,6 +22,7 @@ if __package__:
     )
     from .errors import DownloadDirectoryError, FFmpegNotFoundError
 else:
+    import i18n
     from constants import (
         APP_TITLE,
         DOWNLOADS_DIR_NAME,
@@ -122,7 +124,7 @@ def resolve_ffmpeg_location() -> str:
 
     searched = ", ".join(candidates)
     raise FFmpegNotFoundError(
-        ERROR_FFMPEG_NOT_FOUND.format(searched=searched)
+        i18n.translate(ERROR_FFMPEG_NOT_FOUND, searched=searched)
     )
 
 
@@ -142,19 +144,19 @@ def validate_download_dir(path: str | None) -> str:
 
     """
     if not path or not path.strip():
-        raise DownloadDirectoryError(ERROR_NO_DOWNLOAD_DIR)
+        raise DownloadDirectoryError(i18n.translate(ERROR_NO_DOWNLOAD_DIR))
 
     normalized = os.path.abspath(os.path.expanduser(path.strip()))
     if not os.path.exists(normalized):
         raise DownloadDirectoryError(
-            ERROR_DOWNLOAD_DIR_MISSING.format(path=normalized)
+            i18n.translate(ERROR_DOWNLOAD_DIR_MISSING, path=normalized)
         )
     if not os.path.isdir(normalized):
         raise DownloadDirectoryError(
-            ERROR_DOWNLOAD_DIR_NOT_DIRECTORY.format(path=normalized)
+            i18n.translate(ERROR_DOWNLOAD_DIR_NOT_DIRECTORY, path=normalized)
         )
     if not os.access(normalized, os.W_OK):
         raise DownloadDirectoryError(
-            ERROR_DOWNLOAD_DIR_NOT_WRITABLE.format(path=normalized)
+            i18n.translate(ERROR_DOWNLOAD_DIR_NOT_WRITABLE, path=normalized)
         )
     return normalized

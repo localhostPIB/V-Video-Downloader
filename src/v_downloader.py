@@ -9,6 +9,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
 if __package__:
+    from . import i18n
     from .config import AppConfig, validate_download_dir
     from .constants import (
         APP_HEADING,
@@ -30,6 +31,8 @@ if __package__:
         DIALOG_SUCCESS_MESSAGE,
         DIALOG_SUCCESS_TITLE,
         DIALOG_UNEXPECTED_ERROR_TITLE,
+        ERROR_SAVE_SETTINGS,
+        EVENT_COMBOBOX_SELECTED,
         EVENT_COPY,
         EVENT_CUT,
         EVENT_PASTE,
@@ -42,6 +45,7 @@ if __package__:
         FONT_STATUS,
         FONT_SUBTITLE,
         FONT_TITLE,
+        LABEL_LANGUAGE,
         LABEL_SAVE_PATH,
         LABEL_VIDEO_URL,
         LOG_DOWNLOAD_STARTED,
@@ -72,6 +76,7 @@ if __package__:
         VDownloaderError,
     )
 else:
+    import i18n
     from config import AppConfig, validate_download_dir
     from constants import (
         APP_HEADING,
@@ -93,6 +98,8 @@ else:
         DIALOG_SUCCESS_MESSAGE,
         DIALOG_SUCCESS_TITLE,
         DIALOG_UNEXPECTED_ERROR_TITLE,
+        ERROR_SAVE_SETTINGS,
+        EVENT_COMBOBOX_SELECTED,
         EVENT_COPY,
         EVENT_CUT,
         EVENT_PASTE,
@@ -105,6 +112,7 @@ else:
         FONT_STATUS,
         FONT_SUBTITLE,
         FONT_TITLE,
+        LABEL_LANGUAGE,
         LABEL_SAVE_PATH,
         LABEL_VIDEO_URL,
         LOG_DOWNLOAD_STARTED,
@@ -143,6 +151,7 @@ class VDownloaderApp:
         root (tk.Tk): Root widget that hosts the application.
         config (AppConfig): Title, geometry, and default download path.
         save_path (str): Currently selected download directory.
+        language_combo (ttk.Combobox): Widget for switching the UI language.
 
     """
 
@@ -159,6 +168,12 @@ class VDownloaderApp:
         self.config = config or AppConfig()
         self.save_path = self._init_save_path(self.config.default_download_dir)
         self._download_thread: threading.Thread | None = None
+        self._status_key: str = STATUS_READY
+        self._status_kwargs: dict[str, object] = {}
+        self._language_labels = i18n.get_language_labels()
+        self._language_codes = {
+            label: code for code, label in self._language_labels.items()
+        }
 
         self._configure_window()
         self._build_ui()
@@ -187,25 +202,51 @@ class VDownloaderApp:
 
     def _build_ui(self) -> None:
         """Create and pack all widgets of the main window."""
-        title = tk.Label(
+        self.title_label = tk.Label(
             self.root,
-            text=APP_HEADING,
+            text=i18n.translate(APP_HEADING),
             font=FONT_TITLE,
         )
-        title.pack(pady=(25, 5))
+        self.title_label.pack(pady=(25, 5))
 
-        subtitle = tk.Label(
+        self.subtitle_label = tk.Label(
             self.root,
-            text=APP_SUBTITLE,
+            text=i18n.translate(APP_SUBTITLE),
             font=FONT_SUBTITLE,
         )
-        subtitle.pack(pady=(0, 25))
+        self.subtitle_label.pack(pady=(0, 10))
 
-        tk.Label(
+        language_frame = tk.Frame(self.root)
+        language_frame.pack(anchor="e", padx=40, pady=(0, 10))
+        self.language_label = tk.Label(
+            language_frame,
+            text=i18n.translate(LABEL_LANGUAGE),
+            font=FONT_PATH_VALUE,
+        )
+        self.language_label.pack(side="left", padx=(0, 8))
+        self.language_combo = ttk.Combobox(
+            language_frame,
+            values=[
+                self._language_labels[code]
+                for code in i18n.get_supported_languages()
+            ],
+            state="readonly",
+            width=10,
+        )
+        self.language_combo.set(
+            self._language_labels[i18n.get_current_language()]
+        )
+        self.language_combo.bind(
+            EVENT_COMBOBOX_SELECTED, self._on_language_selected
+        )
+        self.language_combo.pack(side="left")
+
+        self.url_label = tk.Label(
             self.root,
-            text=LABEL_VIDEO_URL,
+            text=i18n.translate(LABEL_VIDEO_URL),
             font=FONT_FIELD_LABEL,
-        ).pack(anchor="w", padx=40)
+        )
+        self.url_label.pack(anchor="w", padx=40)
 
         self.url_entry = tk.Entry(self.root, font=FONT_ENTRY, width=60)
         self.url_entry.pack(padx=40, pady=8, ipady=7)
@@ -218,9 +259,12 @@ class VDownloaderApp:
         path_frame = tk.Frame(self.root)
         path_frame.pack(fill="x", padx=40, pady=10)
 
-        tk.Label(
-            path_frame, text=LABEL_SAVE_PATH, font=FONT_PATH_LABEL
-        ).pack(side="left")
+        self.save_path_label = tk.Label(
+            path_frame,
+            text=i18n.translate(LABEL_SAVE_PATH),
+            font=FONT_PATH_LABEL,
+        )
+        self.save_path_label.pack(side="left")
         self.path_label = tk.Label(
             path_frame,
             text=self.save_path,
@@ -228,13 +272,16 @@ class VDownloaderApp:
             fg=COLOR_GRAY,
         )
         self.path_label.pack(side="left", padx=8)
-        tk.Button(
-            path_frame, text=BUTTON_CHANGE_FOLDER, command=self.select_folder
-        ).pack(side="right")
+        self.change_folder_button = tk.Button(
+            path_frame,
+            text=i18n.translate(BUTTON_CHANGE_FOLDER),
+            command=self.select_folder,
+        )
+        self.change_folder_button.pack(side="right")
 
         self.download_button = tk.Button(
             self.root,
-            text=BUTTON_START_DOWNLOAD,
+            text=i18n.translate(BUTTON_START_DOWNLOAD),
             font=FONT_DOWNLOAD_BUTTON,
             bg=COLOR_PRIMARY,
             fg=COLOR_WHITE,
@@ -252,7 +299,10 @@ class VDownloaderApp:
         self.progress.pack(padx=40, pady=10)
 
         self.status_label = tk.Label(
-            self.root, text=STATUS_READY, font=FONT_STATUS, fg=COLOR_GRAY
+            self.root,
+            text=i18n.translate(STATUS_READY),
+            font=FONT_STATUS,
+            fg=COLOR_GRAY,
         )
         self.status_label.pack()
 
@@ -265,15 +315,15 @@ class VDownloaderApp:
         """Attach a cut/copy/paste menu to the URL entry."""
         self.context_menu = tk.Menu(self.root, tearoff=0)
         self.context_menu.add_command(
-            label=MENU_CUT,
+            label=i18n.translate(MENU_CUT),
             command=lambda: self.url_entry.event_generate(EVENT_CUT),
         )
         self.context_menu.add_command(
-            label=MENU_COPY,
+            label=i18n.translate(MENU_COPY),
             command=lambda: self.url_entry.event_generate(EVENT_COPY),
         )
         self.context_menu.add_command(
-            label=MENU_PASTE,
+            label=i18n.translate(MENU_PASTE),
             command=lambda: self.url_entry.event_generate(EVENT_PASTE),
         )
 
@@ -291,6 +341,53 @@ class VDownloaderApp:
 
         self.url_entry.bind(BIND_RIGHT_CLICK, show_context_menu)
 
+    def _on_language_selected(self, _event: tk.Event) -> None:
+        """Handle a selection in the language combo box.
+
+        Args:
+            _event (tk.Event): Tkinter selection event; it is unused.
+
+        """
+        label = self.language_combo.get()
+        language = self._language_codes.get(label)
+        if language is None:
+            return
+        self.change_language(language)
+
+    def change_language(self, language: str) -> None:
+        """Switch the UI language and persist the choice.
+
+        Args:
+            language (str): Supported language code to activate.
+
+        Raises:
+            ValueError: If ``language`` is not supported.
+
+        """
+        active = i18n.set_language(language)
+        try:
+            i18n.save_language_setting(active)
+        except OSError:
+            self.write_log(i18n.translate(ERROR_SAVE_SETTINGS))
+        self.language_combo.set(self._language_labels[active])
+        self._update_translations()
+
+    def _update_translations(self) -> None:
+        """Refresh all static texts after a language change."""
+        self.title_label.config(text=i18n.translate(APP_HEADING))
+        self.subtitle_label.config(text=i18n.translate(APP_SUBTITLE))
+        self.language_label.config(text=i18n.translate(LABEL_LANGUAGE))
+        self.url_label.config(text=i18n.translate(LABEL_VIDEO_URL))
+        self.save_path_label.config(text=i18n.translate(LABEL_SAVE_PATH))
+        self.change_folder_button.config(
+            text=i18n.translate(BUTTON_CHANGE_FOLDER)
+        )
+        self.download_button.config(text=i18n.translate(BUTTON_START_DOWNLOAD))
+        self.context_menu.entryconfig(0, label=i18n.translate(MENU_CUT))
+        self.context_menu.entryconfig(1, label=i18n.translate(MENU_COPY))
+        self.context_menu.entryconfig(2, label=i18n.translate(MENU_PASTE))
+        self.set_status_key(self._status_key, **self._status_kwargs)
+
     def select_folder(self) -> None:
         """Prompt for a folder and update the selected download path.
 
@@ -302,7 +399,9 @@ class VDownloaderApp:
         try:
             self.save_path = validate_download_dir(folder)
         except DownloadDirectoryError as exc:
-            messagebox.showerror(DIALOG_INVALID_FOLDER_TITLE, str(exc))
+            messagebox.showerror(
+                i18n.translate(DIALOG_INVALID_FOLDER_TITLE), str(exc)
+            )
             return
         self.path_label.config(text=self.save_path)
 
@@ -335,6 +434,18 @@ class VDownloaderApp:
 
         """
         self.root.after(0, lambda: self.status_label.config(text=text))
+
+    def set_status_key(self, key: str, **values: object) -> None:
+        """Store and display a translated status message.
+
+        Args:
+            key (str): Translation key for the status text.
+            **values (object): Values for placeholders in the text.
+
+        """
+        self._status_key = key
+        self._status_kwargs = values
+        self.set_status(i18n.translate(key, **values))
 
     def set_progress(self, value: float) -> None:
         """Schedule a progress-bar update on the UI thread.
@@ -375,11 +486,11 @@ class VDownloaderApp:
             if total:
                 percent = (downloaded / total) * 100
                 self.set_progress(percent)
-                self.set_status(
-                    STATUS_DOWNLOAD_PROGRESS.format(percent=percent)
+                self.set_status_key(
+                    STATUS_DOWNLOAD_PROGRESS, percent=percent
                 )
         elif status == PROGRESS_STATUS_FINISHED:
-            self.set_status(STATUS_PROCESSING)
+            self.set_status_key(STATUS_PROCESSING)
 
     def start_download(self) -> None:
         """Validate the input and start the download in a worker thread.
@@ -392,13 +503,15 @@ class VDownloaderApp:
             valid_url = VideoDownloaderService.validate_url(url)
             self.save_path = validate_download_dir(self.save_path)
         except (InvalidURLError, DownloadDirectoryError) as exc:
-            messagebox.showwarning(DIALOG_INPUT_ERROR_TITLE, str(exc))
+            messagebox.showwarning(
+                i18n.translate(DIALOG_INPUT_ERROR_TITLE), str(exc)
+            )
             return
 
         self.set_download_enabled(False)
         self.set_progress(0)
-        self.set_status(STATUS_PREPARING)
-        self.write_log(LOG_DOWNLOAD_STARTED)
+        self.set_status_key(STATUS_PREPARING)
+        self.write_log(i18n.translate(LOG_DOWNLOAD_STARTED))
 
         self._download_thread = threading.Thread(
             target=self._run_download,
@@ -425,19 +538,20 @@ class VDownloaderApp:
             self._handle_error(
                 DIALOG_FFMPEG_ERROR_TITLE,
                 exc,
-                log_prefix=LOG_PREFIX_FFMPEG,
+                log_prefix_key=LOG_PREFIX_FFMPEG,
             )
         except VDownloaderError as exc:
             self._handle_error(DIALOG_DOWNLOAD_ERROR_TITLE, exc)
         except Exception as exc:  # noqa: BLE001 - safety net at UI boundary
             self._handle_error(DIALOG_UNEXPECTED_ERROR_TITLE, exc)
         else:
-            self.write_log(LOG_DOWNLOAD_SUCCESS)
-            self.set_status(STATUS_DOWNLOAD_COMPLETE)
+            self.write_log(i18n.translate(LOG_DOWNLOAD_SUCCESS))
+            self.set_status_key(STATUS_DOWNLOAD_COMPLETE)
             self.root.after(
                 0,
                 lambda: messagebox.showinfo(
-                    DIALOG_SUCCESS_TITLE, DIALOG_SUCCESS_MESSAGE
+                    i18n.translate(DIALOG_SUCCESS_TITLE),
+                    i18n.translate(DIALOG_SUCCESS_MESSAGE),
                 ),
             )
         finally:
@@ -445,27 +559,30 @@ class VDownloaderApp:
 
     def _handle_error(
         self,
-        title: str,
+        title_key: str,
         exc: Exception,
         *,
-        log_prefix: str = LOG_PREFIX_ERROR,
+        log_prefix_key: str = LOG_PREFIX_ERROR,
     ) -> None:
         """Report an error through the log, status label, and dialog.
 
         Args:
-            title (str): Title of the error dialog.
+            title_key (str): Translation key for the dialog title.
             exc (Exception): Error whose message will be displayed.
-            log_prefix (str): Prefix used for the log entry.
+            log_prefix_key (str): Translation key for the log prefix.
 
         """
+        title = i18n.translate(title_key)
+        log_prefix = i18n.translate(log_prefix_key)
         message = str(exc)
         self.write_log(f"{log_prefix}: {message}")
-        self.set_status(STATUS_DOWNLOAD_FAILED)
+        self.set_status_key(STATUS_DOWNLOAD_FAILED)
         self.root.after(0, lambda: messagebox.showerror(title, message))
 
 
 def main() -> None:
-    """Create the root window and run the Tkinter event loop."""
+    """Initialize localization, create the root window, and run the loop."""
+    i18n.initialize_language()
     root = tk.Tk()
     VDownloaderApp(root)
     root.mainloop()

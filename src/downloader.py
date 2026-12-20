@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Any
 
@@ -10,6 +11,7 @@ import yt_dlp
 from yt_dlp.utils import DownloadError as YtDlpDownloadError
 
 if __package__:
+    from . import i18n
     from .config import resolve_ffmpeg_location, validate_download_dir
     from .constants import (
         ERROR_DOWNLOAD_FAILED,
@@ -27,6 +29,7 @@ if __package__:
     )
     from .errors import DownloadError, InvalidURLError
 else:
+    import i18n
     from config import resolve_ffmpeg_location, validate_download_dir
     from constants import (
         ERROR_DOWNLOAD_FAILED,
@@ -124,10 +127,10 @@ class VideoDownloaderService:
 
         """
         if not url or not url.strip():
-            raise InvalidURLError(ERROR_URL_MISSING)
+            raise InvalidURLError(i18n.translate(ERROR_URL_MISSING))
         normalized = url.strip()
         if not normalized.startswith(URL_SCHEMES):
-            raise InvalidURLError(ERROR_URL_SCHEME)
+            raise InvalidURLError(i18n.translate(ERROR_URL_SCHEME))
         return normalized
 
     def build_options(self) -> dict[str, Any]:
@@ -139,7 +142,7 @@ class VideoDownloaderService:
 
         """
         return {
-            "outtmpl": OUTPUT_TEMPLATE,
+            "outtmpl": os.path.join(self.save_path, OUTPUT_TEMPLATE),
             "format": VIDEO_FORMAT,
             "merge_output_format": MERGE_OUTPUT_FORMAT,
             "ca_certs": certifi.where(),
@@ -164,21 +167,23 @@ class VideoDownloaderService:
         # yt-dlp's type stubs model options as a strict TypedDict.
         options: Any = self.build_options()
 
-        self._log(LOG_FFMPEG_FOUND.format(location=self.ffmpeg_location))
-        self._log(LOG_SAVE_PATH.format(path=self.save_path))
+        self._log(
+            i18n.translate(LOG_FFMPEG_FOUND, location=self.ffmpeg_location)
+        )
+        self._log(i18n.translate(LOG_SAVE_PATH, path=self.save_path))
 
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.download([valid_url])
         except YtDlpDownloadError as exc:
             raise DownloadError(
-                ERROR_DOWNLOAD_FAILED.format(error=exc)
+                i18n.translate(ERROR_DOWNLOAD_FAILED, error=exc)
             ) from exc
         except OSError as exc:
             raise DownloadError(
-                ERROR_DOWNLOAD_FILESYSTEM.format(error=exc)
+                i18n.translate(ERROR_DOWNLOAD_FILESYSTEM, error=exc)
             ) from exc
         except Exception as exc:  # noqa: BLE001 - unexpected errors -> UI
             raise DownloadError(
-                ERROR_DOWNLOAD_UNEXPECTED.format(error=exc)
+                i18n.translate(ERROR_DOWNLOAD_UNEXPECTED, error=exc)
             ) from exc

@@ -6,6 +6,7 @@ The app provides a small GUI where you can paste a video URL, choose a download 
 ## Features
 
 - Simple Tkinter-based desktop interface
+- English and German UI with automatic language detection and a language switcher
 - Download videos from supported URLs via `yt-dlp`
 - Choose a custom download directory (defaults to your `Downloads` folder)
 - Progress display and status/log output
@@ -39,7 +40,11 @@ Python dependencies are listed in `requirements.txt`:
     ├── v_downloader.py    # Tkinter GUI entry point
     ├── downloader.py      # Download logic (yt-dlp)
     ├── config.py          # App config and path/FFmpeg resolution
-    ├── constants.py       # Shared constants and UI texts
+    ├── constants.py       # Shared constants and translation keys
+    ├── i18n.py            # Language detection, settings, and translation
+    ├── locales/           # Translation dictionaries (de.py, en.py)
+    │   ├── de.py
+    │   └── en.py
     └── errors.py          # Custom application errors
 ```
 
@@ -117,12 +122,21 @@ dist\V-Video-Downloader.exe
 ## Usage
 
 1. Launch the application.
-2. Paste a video URL (`http://` or `https://`).
-3. (Optional) Change the download folder.
-4. Click **Download starten**.
-5. Wait for the download and processing to finish.
+2. If needed, change the language in the **Language** / **Sprache** selector. The choice is saved for the next start.
+3. Paste a video URL (`http://` or `https://`).
+4. (Optional) Change the download folder.
+5. Click **START DOWNLOAD** / **DOWNLOAD STARTEN**.
+6. Wait for the download and processing to finish.
 
 Downloaded files are saved to the selected folder using the video title as the filename.
+
+## Language
+
+The app starts with the language from your system locale. If no supported locale is found, German is used. You can switch between **Deutsch** and **English** at any time in the UI; the selection is stored in:
+
+```text
+~/.v_video_downloader/settings.json
+```
 
 ## Notes
 
