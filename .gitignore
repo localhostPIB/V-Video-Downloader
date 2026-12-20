@@ -143,6 +143,8 @@ mnesia/
 rabbitmq/
 rabbitmq-data/
 
+*.exe
+
 # ActiveMQ
 activemq-data/
 

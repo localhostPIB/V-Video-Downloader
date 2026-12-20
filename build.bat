@@ -27,6 +27,10 @@ venv\Scripts\python.exe -m PyInstaller ^
     --onefile ^
     --windowed ^
     --name "V-Video-Downloader" ^
+    --paths "src" ^
+    --hidden-import config ^
+    --hidden-import downloader ^
+    --hidden-import errors ^
     --collect-all yt_dlp ^
     --collect-data certifi ^
     --add-binary "ffmpeg\ffmpeg.exe;ffmpeg" ^

@@ -1,0 +1,5 @@
+certifi>=2024.0.0
+yt-dlp>=2024.0.0
+
+# Build (optional, nur für EXE-Erstellung)
+pyinstaller>=6.0.0
