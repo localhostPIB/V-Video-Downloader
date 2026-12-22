@@ -1,6 +1,8 @@
 """German translations for the V Video Downloader."""
 
-TRANSLATIONS = {
+from typing import Final
+
+TRANSLATIONS: Final[dict[str, str]] = {
     "app_heading": "V VIDEO DOWNLOADER",
     "app_subtitle": "Videos einfach herunterladen",
     "label_language": "Sprache:",

@@ -11,40 +11,13 @@ import yt_dlp
 from yt_dlp.utils import DownloadError as YtDlpDownloadError
 
 if __package__:
-    from . import i18n
+    from . import constants, i18n
     from .config import resolve_ffmpeg_location, validate_download_dir
-    from .constants import (
-        ERROR_DOWNLOAD_FAILED,
-        ERROR_DOWNLOAD_FILESYSTEM,
-        ERROR_DOWNLOAD_UNEXPECTED,
-        ERROR_URL_MISSING,
-        ERROR_URL_SCHEME,
-        LOG_FFMPEG_FOUND,
-        LOG_SAVE_PATH,
-        MERGE_OUTPUT_FORMAT,
-        NO_PLAYLIST,
-        OUTPUT_TEMPLATE,
-        URL_SCHEMES,
-        VIDEO_FORMAT,
-    )
     from .errors import DownloadError, InvalidURLError
 else:
+    import constants
     import i18n
     from config import resolve_ffmpeg_location, validate_download_dir
-    from constants import (
-        ERROR_DOWNLOAD_FAILED,
-        ERROR_DOWNLOAD_FILESYSTEM,
-        ERROR_DOWNLOAD_UNEXPECTED,
-        ERROR_URL_MISSING,
-        ERROR_URL_SCHEME,
-        LOG_FFMPEG_FOUND,
-        LOG_SAVE_PATH,
-        MERGE_OUTPUT_FORMAT,
-        NO_PLAYLIST,
-        OUTPUT_TEMPLATE,
-        URL_SCHEMES,
-        VIDEO_FORMAT,
-    )
     from errors import DownloadError, InvalidURLError
 
 
@@ -127,10 +100,10 @@ class VideoDownloaderService:
 
         """
         if not url or not url.strip():
-            raise InvalidURLError(i18n.translate(ERROR_URL_MISSING))
+            raise InvalidURLError(i18n.translate(constants.ERROR_URL_MISSING))
         normalized = url.strip()
-        if not normalized.startswith(URL_SCHEMES):
-            raise InvalidURLError(i18n.translate(ERROR_URL_SCHEME))
+        if not normalized.startswith(constants.URL_SCHEMES):
+            raise InvalidURLError(i18n.translate(constants.ERROR_URL_SCHEME))
         return normalized
 
     def build_options(self) -> dict[str, Any]:
@@ -142,13 +115,13 @@ class VideoDownloaderService:
 
         """
         return {
-            "outtmpl": os.path.join(self.save_path, OUTPUT_TEMPLATE),
-            "format": VIDEO_FORMAT,
-            "merge_output_format": MERGE_OUTPUT_FORMAT,
+            "outtmpl": os.path.join(self.save_path, constants.OUTPUT_TEMPLATE),
+            "format": constants.VIDEO_FORMAT,
+            "merge_output_format": constants.MERGE_OUTPUT_FORMAT,
             "ca_certs": certifi.where(),
             "ffmpeg_location": self.ffmpeg_location,
             "progress_hooks": [self._progress_hook],
-            "noplaylist": NO_PLAYLIST,
+            "noplaylist": constants.NO_PLAYLIST,
         }
 
     def download(self, url: str) -> None:
@@ -168,22 +141,24 @@ class VideoDownloaderService:
         options: Any = self.build_options()
 
         self._log(
-            i18n.translate(LOG_FFMPEG_FOUND, location=self.ffmpeg_location)
+            i18n.translate(
+                constants.LOG_FFMPEG_FOUND, location=self.ffmpeg_location
+            )
         )
-        self._log(i18n.translate(LOG_SAVE_PATH, path=self.save_path))
+        self._log(i18n.translate(constants.LOG_SAVE_PATH, path=self.save_path))
 
         try:
             with yt_dlp.YoutubeDL(options) as ydl:
                 ydl.download([valid_url])
         except YtDlpDownloadError as exc:
             raise DownloadError(
-                i18n.translate(ERROR_DOWNLOAD_FAILED, error=exc)
+                i18n.translate(constants.ERROR_DOWNLOAD_FAILED, error=exc)
             ) from exc
         except OSError as exc:
             raise DownloadError(
-                i18n.translate(ERROR_DOWNLOAD_FILESYSTEM, error=exc)
+                i18n.translate(constants.ERROR_DOWNLOAD_FILESYSTEM, error=exc)
             ) from exc
         except Exception as exc:  # noqa: BLE001 - unexpected errors -> UI
             raise DownloadError(
-                i18n.translate(ERROR_DOWNLOAD_UNEXPECTED, error=exc)
+                i18n.translate(constants.ERROR_DOWNLOAD_UNEXPECTED, error=exc)
             ) from exc

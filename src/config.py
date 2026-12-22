@@ -8,32 +8,11 @@ import sys
 from dataclasses import dataclass
 
 if __package__:
-    from . import i18n
-    from .constants import (
-        APP_TITLE,
-        DOWNLOADS_DIR_NAME,
-        ERROR_DOWNLOAD_DIR_MISSING,
-        ERROR_DOWNLOAD_DIR_NOT_DIRECTORY,
-        ERROR_DOWNLOAD_DIR_NOT_WRITABLE,
-        ERROR_FFMPEG_NOT_FOUND,
-        ERROR_NO_DOWNLOAD_DIR,
-        FFMPEG_EXECUTABLE_NAMES,
-        WINDOW_SIZE,
-    )
+    from . import constants, i18n
     from .errors import DownloadDirectoryError, FFmpegNotFoundError
 else:
+    import constants
     import i18n
-    from constants import (
-        APP_TITLE,
-        DOWNLOADS_DIR_NAME,
-        ERROR_DOWNLOAD_DIR_MISSING,
-        ERROR_DOWNLOAD_DIR_NOT_DIRECTORY,
-        ERROR_DOWNLOAD_DIR_NOT_WRITABLE,
-        ERROR_FFMPEG_NOT_FOUND,
-        ERROR_NO_DOWNLOAD_DIR,
-        FFMPEG_EXECUTABLE_NAMES,
-        WINDOW_SIZE,
-    )
     from errors import DownloadDirectoryError, FFmpegNotFoundError
 
 
@@ -49,10 +28,10 @@ class AppConfig:
 
     """
 
-    app_title: str = APP_TITLE
-    window_size: str = WINDOW_SIZE
+    app_title: str = constants.APP_TITLE
+    window_size: str = constants.WINDOW_SIZE
     default_download_dir: str = os.path.join(
-        os.path.expanduser("~"), DOWNLOADS_DIR_NAME
+        os.path.expanduser("~"), constants.DOWNLOADS_DIR_NAME
     )
 
 
@@ -109,7 +88,7 @@ def resolve_ffmpeg_location() -> str:
         root,
     ]
 
-    exe_names = FFMPEG_EXECUTABLE_NAMES
+    exe_names = constants.FFMPEG_EXECUTABLE_NAMES
 
     for base in candidates:
         for name in exe_names:
@@ -124,7 +103,7 @@ def resolve_ffmpeg_location() -> str:
 
     searched = ", ".join(candidates)
     raise FFmpegNotFoundError(
-        i18n.translate(ERROR_FFMPEG_NOT_FOUND, searched=searched)
+        i18n.translate(constants.ERROR_FFMPEG_NOT_FOUND, searched=searched)
     )
 
 
@@ -144,19 +123,27 @@ def validate_download_dir(path: str | None) -> str:
 
     """
     if not path or not path.strip():
-        raise DownloadDirectoryError(i18n.translate(ERROR_NO_DOWNLOAD_DIR))
+        raise DownloadDirectoryError(
+            i18n.translate(constants.ERROR_NO_DOWNLOAD_DIR)
+        )
 
     normalized = os.path.abspath(os.path.expanduser(path.strip()))
     if not os.path.exists(normalized):
         raise DownloadDirectoryError(
-            i18n.translate(ERROR_DOWNLOAD_DIR_MISSING, path=normalized)
+            i18n.translate(
+                constants.ERROR_DOWNLOAD_DIR_MISSING, path=normalized
+            )
         )
     if not os.path.isdir(normalized):
         raise DownloadDirectoryError(
-            i18n.translate(ERROR_DOWNLOAD_DIR_NOT_DIRECTORY, path=normalized)
+            i18n.translate(
+                constants.ERROR_DOWNLOAD_DIR_NOT_DIRECTORY, path=normalized
+            )
         )
     if not os.access(normalized, os.W_OK):
         raise DownloadDirectoryError(
-            i18n.translate(ERROR_DOWNLOAD_DIR_NOT_WRITABLE, path=normalized)
+            i18n.translate(
+                constants.ERROR_DOWNLOAD_DIR_NOT_WRITABLE, path=normalized
+            )
         )
     return normalized

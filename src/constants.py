@@ -1,99 +1,112 @@
 """Shared constants for the V Video Downloader."""
 
+from typing import Final, Literal
+
 # Application configuration
-APP_TITLE = "V Video Downloader"
-WINDOW_SIZE = "600x450"
-DOWNLOADS_DIR_NAME = "Downloads"
+APP_TITLE: Final[str] = "V Video Downloader"
+WINDOW_SIZE: Final[str] = "600x560"
+DOWNLOADS_DIR_NAME: Final[str] = "Downloads"
 
 # Language settings
-LANGUAGE_DE = "de"
-LANGUAGE_EN = "en"
-SUPPORTED_LANGUAGES = (LANGUAGE_DE, LANGUAGE_EN)
-DEFAULT_LANGUAGE = LANGUAGE_DE
-LANGUAGE_LABELS = {LANGUAGE_DE: "Deutsch", LANGUAGE_EN: "English"}
-SETTINGS_DIRECTORY_NAME = ".v_video_downloader"
-SETTINGS_FILE_NAME = "settings.json"
-LANGUAGE_SETTING_KEY = "language"
+LANGUAGE_DE: Final[str] = "de"
+LANGUAGE_EN: Final[str] = "en"
+SUPPORTED_LANGUAGES: Final[tuple[str, str]] = (LANGUAGE_DE, LANGUAGE_EN)
+DEFAULT_LANGUAGE: Final[str] = LANGUAGE_DE
+LANGUAGE_LABELS: Final[dict[str, str]] = {
+    LANGUAGE_DE: "Deutsch",
+    LANGUAGE_EN: "English",
+}
+SETTINGS_DIRECTORY_NAME: Final[str] = ".v_video_downloader"
+SETTINGS_FILE_NAME: Final[str] = "settings.json"
+LANGUAGE_SETTING_KEY: Final[str] = "language"
 
 # FFmpeg discovery
-FFMPEG_EXECUTABLE_NAMES = ("ffmpeg", "ffmpeg.exe")
+FFMPEG_EXECUTABLE_NAMES: Final[tuple[str, str]] = ("ffmpeg", "ffmpeg.exe")
 
 # yt-dlp options and progress events
-OUTPUT_TEMPLATE = "%(title)s.%(ext)s"
-VIDEO_FORMAT = "bestvideo+bestaudio/best"
-MERGE_OUTPUT_FORMAT = "mp4"
-NO_PLAYLIST = True
-URL_SCHEMES = ("http://", "https://")
-PROGRESS_KEY_STATUS = "status"
-PROGRESS_KEY_TOTAL_BYTES = "total_bytes"
-PROGRESS_KEY_TOTAL_BYTES_ESTIMATE = "total_bytes_estimate"
-PROGRESS_KEY_DOWNLOADED_BYTES = "downloaded_bytes"
-PROGRESS_STATUS_DOWNLOADING = "downloading"
-PROGRESS_STATUS_FINISHED = "finished"
+OUTPUT_TEMPLATE: Final[str] = "%(title)s.%(ext)s"
+VIDEO_FORMAT: Final[str] = "bestvideo+bestaudio/best"
+MERGE_OUTPUT_FORMAT: Final[str] = "mp4"
+NO_PLAYLIST: Final[bool] = True
+URL_SCHEMES: Final[tuple[str, str]] = ("http://", "https://")
+PROGRESS_KEY_STATUS: Final[str] = "status"
+PROGRESS_KEY_TOTAL_BYTES: Final[str] = "total_bytes"
+PROGRESS_KEY_TOTAL_BYTES_ESTIMATE: Final[str] = "total_bytes_estimate"
+PROGRESS_KEY_DOWNLOADED_BYTES: Final[str] = "downloaded_bytes"
+PROGRESS_STATUS_DOWNLOADING: Final[str] = "downloading"
+PROGRESS_STATUS_FINISHED: Final[str] = "finished"
 
 # Fonts and colors
-FONT_TITLE = ("Segoe UI", 20, "bold")
-FONT_SUBTITLE = ("Segoe UI", 10)
-FONT_FIELD_LABEL = ("Segoe UI", 10, "bold")
-FONT_ENTRY = ("Segoe UI", 11)
-FONT_PATH_LABEL = ("Segoe UI", 9, "bold")
-FONT_PATH_VALUE = ("Segoe UI", 8)
-FONT_DOWNLOAD_BUTTON = ("Segoe UI", 11, "bold")
-FONT_STATUS = ("Segoe UI", 9)
-FONT_LOG = ("Consolas", 9)
-COLOR_PRIMARY = "#2563eb"
-COLOR_PRIMARY_ACTIVE = "#1d4ed8"
-COLOR_WHITE = "white"
-COLOR_GRAY = "gray"
-BUTTON_RELIEF = "flat"
-BUTTON_CURSOR = "hand2"
+FONT_TITLE: Final[tuple[str, int, str]] = ("Segoe UI", 20, "bold")
+FONT_SUBTITLE: Final[tuple[str, int]] = ("Segoe UI", 10)
+FONT_FIELD_LABEL: Final[tuple[str, int, str]] = ("Segoe UI", 10, "bold")
+FONT_ENTRY: Final[tuple[str, int]] = ("Segoe UI", 11)
+FONT_PATH_LABEL: Final[tuple[str, int, str]] = ("Segoe UI", 9, "bold")
+FONT_PATH_VALUE: Final[tuple[str, int]] = ("Segoe UI", 8)
+FONT_DOWNLOAD_BUTTON: Final[tuple[str, int, str]] = (
+    "Segoe UI",
+    11,
+    "bold",
+)
+FONT_STATUS: Final[tuple[str, int]] = ("Segoe UI", 9)
+FONT_LOG: Final[tuple[str, int]] = ("Consolas", 9)
+COLOR_PRIMARY: Final[str] = "#2563eb"
+COLOR_PRIMARY_ACTIVE: Final[str] = "#1d4ed8"
+COLOR_WHITE: Final[str] = "white"
+COLOR_GRAY: Final[str] = "gray"
+BUTTON_RELIEF: Final[Literal["flat"]] = "flat"
+BUTTON_CURSOR: Final[str] = "hand2"
 
 # Keyboard and context-menu bindings
-BIND_CONTROL_V = "<Control-v>"
-BIND_RIGHT_CLICK = "<Button-3>"
-EVENT_COMBOBOX_SELECTED = "<<ComboboxSelected>>"
-EVENT_PASTE = "<<Paste>>"
-EVENT_CUT = "<<Cut>>"
-EVENT_COPY = "<<Copy>>"
+BIND_CONTROL_V: Final[str] = "<Control-v>"
+BIND_RIGHT_CLICK: Final[str] = "<Button-3>"
+EVENT_COMBOBOX_SELECTED: Final[str] = "<<ComboboxSelected>>"
+EVENT_PASTE: Final[str] = "<<Paste>>"
+EVENT_CUT: Final[str] = "<<Cut>>"
+EVENT_COPY: Final[str] = "<<Copy>>"
 
 # Translation keys for UI labels, statuses, and messages
-APP_HEADING = "app_heading"
-APP_SUBTITLE = "app_subtitle"
-LABEL_LANGUAGE = "label_language"
-LABEL_VIDEO_URL = "label_video_url"
-LABEL_SAVE_PATH = "label_save_path"
-BUTTON_CHANGE_FOLDER = "button_change_folder"
-BUTTON_START_DOWNLOAD = "button_start_download"
-MENU_CUT = "menu_cut"
-MENU_COPY = "menu_copy"
-MENU_PASTE = "menu_paste"
-STATUS_READY = "status_ready"
-STATUS_PREPARING = "status_preparing"
-STATUS_PROCESSING = "status_processing"
-STATUS_DOWNLOAD_PROGRESS = "status_download_progress"
-STATUS_DOWNLOAD_COMPLETE = "status_download_complete"
-STATUS_DOWNLOAD_FAILED = "status_download_failed"
-LOG_DOWNLOAD_STARTED = "log_download_started"
-LOG_DOWNLOAD_SUCCESS = "log_download_success"
-LOG_PREFIX_ERROR = "log_prefix_error"
-LOG_PREFIX_FFMPEG = "log_prefix_ffmpeg"
-LOG_FFMPEG_FOUND = "log_ffmpeg_found"
-LOG_SAVE_PATH = "log_save_path"
-DIALOG_INVALID_FOLDER_TITLE = "dialog_invalid_folder_title"
-DIALOG_INPUT_ERROR_TITLE = "dialog_input_error_title"
-DIALOG_SUCCESS_TITLE = "dialog_success_title"
-DIALOG_SUCCESS_MESSAGE = "dialog_success_message"
-DIALOG_FFMPEG_ERROR_TITLE = "dialog_ffmpeg_error_title"
-DIALOG_DOWNLOAD_ERROR_TITLE = "dialog_download_error_title"
-DIALOG_UNEXPECTED_ERROR_TITLE = "dialog_unexpected_error_title"
-ERROR_FFMPEG_NOT_FOUND = "error_ffmpeg_not_found"
-ERROR_NO_DOWNLOAD_DIR = "error_no_download_dir"
-ERROR_DOWNLOAD_DIR_MISSING = "error_download_dir_missing"
-ERROR_DOWNLOAD_DIR_NOT_DIRECTORY = "error_download_dir_not_directory"
-ERROR_DOWNLOAD_DIR_NOT_WRITABLE = "error_download_dir_not_writable"
-ERROR_URL_MISSING = "error_url_missing"
-ERROR_URL_SCHEME = "error_url_scheme"
-ERROR_DOWNLOAD_FAILED = "error_download_failed"
-ERROR_DOWNLOAD_FILESYSTEM = "error_download_filesystem"
-ERROR_DOWNLOAD_UNEXPECTED = "error_download_unexpected"
-ERROR_SAVE_SETTINGS = "error_save_settings"
+APP_HEADING: Final[str] = "app_heading"
+APP_SUBTITLE: Final[str] = "app_subtitle"
+LABEL_LANGUAGE: Final[str] = "label_language"
+LABEL_VIDEO_URL: Final[str] = "label_video_url"
+LABEL_SAVE_PATH: Final[str] = "label_save_path"
+BUTTON_CHANGE_FOLDER: Final[str] = "button_change_folder"
+BUTTON_START_DOWNLOAD: Final[str] = "button_start_download"
+MENU_CUT: Final[str] = "menu_cut"
+MENU_COPY: Final[str] = "menu_copy"
+MENU_PASTE: Final[str] = "menu_paste"
+STATUS_READY: Final[str] = "status_ready"
+STATUS_PREPARING: Final[str] = "status_preparing"
+STATUS_PROCESSING: Final[str] = "status_processing"
+STATUS_DOWNLOAD_PROGRESS: Final[str] = "status_download_progress"
+STATUS_DOWNLOAD_COMPLETE: Final[str] = "status_download_complete"
+STATUS_DOWNLOAD_FAILED: Final[str] = "status_download_failed"
+LOG_DOWNLOAD_STARTED: Final[str] = "log_download_started"
+LOG_DOWNLOAD_SUCCESS: Final[str] = "log_download_success"
+LOG_PREFIX_ERROR: Final[str] = "log_prefix_error"
+LOG_PREFIX_FFMPEG: Final[str] = "log_prefix_ffmpeg"
+LOG_FFMPEG_FOUND: Final[str] = "log_ffmpeg_found"
+LOG_SAVE_PATH: Final[str] = "log_save_path"
+DIALOG_INVALID_FOLDER_TITLE: Final[str] = "dialog_invalid_folder_title"
+DIALOG_INPUT_ERROR_TITLE: Final[str] = "dialog_input_error_title"
+DIALOG_SUCCESS_TITLE: Final[str] = "dialog_success_title"
+DIALOG_SUCCESS_MESSAGE: Final[str] = "dialog_success_message"
+DIALOG_FFMPEG_ERROR_TITLE: Final[str] = "dialog_ffmpeg_error_title"
+DIALOG_DOWNLOAD_ERROR_TITLE: Final[str] = "dialog_download_error_title"
+DIALOG_UNEXPECTED_ERROR_TITLE: Final[str] = "dialog_unexpected_error_title"
+ERROR_FFMPEG_NOT_FOUND: Final[str] = "error_ffmpeg_not_found"
+ERROR_NO_DOWNLOAD_DIR: Final[str] = "error_no_download_dir"
+ERROR_DOWNLOAD_DIR_MISSING: Final[str] = "error_download_dir_missing"
+ERROR_DOWNLOAD_DIR_NOT_DIRECTORY: Final[str] = (
+    "error_download_dir_not_directory"
+)
+ERROR_DOWNLOAD_DIR_NOT_WRITABLE: Final[str] = (
+    "error_download_dir_not_writable"
+)
+ERROR_URL_MISSING: Final[str] = "error_url_missing"
+ERROR_URL_SCHEME: Final[str] = "error_url_scheme"
+ERROR_DOWNLOAD_FAILED: Final[str] = "error_download_failed"
+ERROR_DOWNLOAD_FILESYSTEM: Final[str] = "error_download_filesystem"
+ERROR_DOWNLOAD_UNEXPECTED: Final[str] = "error_download_unexpected"
+ERROR_SAVE_SETTINGS: Final[str] = "error_save_settings"

@@ -5,38 +5,21 @@ from __future__ import annotations
 import json
 import locale
 import os
+from typing import Final
 
 if __package__:
-    from .constants import (
-        DEFAULT_LANGUAGE,
-        LANGUAGE_DE,
-        LANGUAGE_EN,
-        LANGUAGE_LABELS,
-        LANGUAGE_SETTING_KEY,
-        SETTINGS_DIRECTORY_NAME,
-        SETTINGS_FILE_NAME,
-        SUPPORTED_LANGUAGES,
-    )
+    from . import constants
     from .locales import de, en
 else:
-    from constants import (
-        DEFAULT_LANGUAGE,
-        LANGUAGE_DE,
-        LANGUAGE_EN,
-        LANGUAGE_LABELS,
-        LANGUAGE_SETTING_KEY,
-        SETTINGS_DIRECTORY_NAME,
-        SETTINGS_FILE_NAME,
-        SUPPORTED_LANGUAGES,
-    )
+    import constants
     from locales import de, en
 
 
-_TRANSLATIONS: dict[str, dict[str, str]] = {
-    LANGUAGE_DE: de.TRANSLATIONS,
-    LANGUAGE_EN: en.TRANSLATIONS,
+_TRANSLATIONS: Final[dict[str, dict[str, str]]] = {
+    constants.LANGUAGE_DE: de.TRANSLATIONS,
+    constants.LANGUAGE_EN: en.TRANSLATIONS,
 }
-_current_language = DEFAULT_LANGUAGE
+_current_language = constants.DEFAULT_LANGUAGE
 
 
 def get_supported_languages() -> tuple[str, ...]:
@@ -46,7 +29,7 @@ def get_supported_languages() -> tuple[str, ...]:
         tuple[str, ...]: Codes accepted by :func:`set_language`.
 
     """
-    return SUPPORTED_LANGUAGES
+    return constants.SUPPORTED_LANGUAGES
 
 
 def get_language_labels() -> dict[str, str]:
@@ -56,7 +39,7 @@ def get_language_labels() -> dict[str, str]:
         dict[str, str]: Mapping from language code to its native label.
 
     """
-    return dict(LANGUAGE_LABELS)
+    return dict(constants.LANGUAGE_LABELS)
 
 
 def get_current_language() -> str:
@@ -83,7 +66,7 @@ def set_language(language: str) -> str:
 
     """
     global _current_language
-    if language not in SUPPORTED_LANGUAGES:
+    if language not in constants.SUPPORTED_LANGUAGES:
         raise ValueError(f"Unsupported language: {language}")
     _current_language = language
     return language
@@ -103,15 +86,15 @@ def _language_from_name(name: str | None) -> str | None:
     if not name:
         return None
     normalized = name.replace("-", "_").lower()
-    if normalized in SUPPORTED_LANGUAGES:
+    if normalized in constants.SUPPORTED_LANGUAGES:
         return normalized
-    for language in SUPPORTED_LANGUAGES:
+    for language in constants.SUPPORTED_LANGUAGES:
         if normalized.startswith(f"{language}_"):
             return language
     if normalized.startswith("german"):
-        return LANGUAGE_DE
+        return constants.LANGUAGE_DE
     if normalized.startswith("english"):
-        return LANGUAGE_EN
+        return constants.LANGUAGE_EN
     return None
 
 
@@ -139,7 +122,7 @@ def detect_language() -> str:
         locale_name = locale.getlocale(locale.LC_CTYPE)[0]
     except (locale.Error, ValueError):
         locale_name = None
-    return _language_from_name(locale_name) or DEFAULT_LANGUAGE
+    return _language_from_name(locale_name) or constants.DEFAULT_LANGUAGE
 
 
 def get_settings_path() -> str:
@@ -151,8 +134,8 @@ def get_settings_path() -> str:
     """
     return os.path.join(
         os.path.expanduser("~"),
-        SETTINGS_DIRECTORY_NAME,
-        SETTINGS_FILE_NAME,
+        constants.SETTINGS_DIRECTORY_NAME,
+        constants.SETTINGS_FILE_NAME,
     )
 
 
@@ -178,8 +161,8 @@ def load_language_setting() -> str | None:
         str | None: Saved supported language code, or None if unavailable.
 
     """
-    language = _load_settings().get(LANGUAGE_SETTING_KEY)
-    if isinstance(language, str) and language in SUPPORTED_LANGUAGES:
+    language = _load_settings().get(constants.LANGUAGE_SETTING_KEY)
+    if isinstance(language, str) and language in constants.SUPPORTED_LANGUAGES:
         return language
     return None
 
@@ -195,10 +178,10 @@ def save_language_setting(language: str) -> None:
         OSError: If the settings file cannot be written.
 
     """
-    if language not in SUPPORTED_LANGUAGES:
+    if language not in constants.SUPPORTED_LANGUAGES:
         raise ValueError(f"Unsupported language: {language}")
     settings = _load_settings()
-    settings[LANGUAGE_SETTING_KEY] = language
+    settings[constants.LANGUAGE_SETTING_KEY] = language
     path = get_settings_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as file:
@@ -230,7 +213,7 @@ def translate(key: str, **values: object) -> str:
     table = _TRANSLATIONS[_current_language]
     message = table.get(key)
     if message is None:
-        message = _TRANSLATIONS[DEFAULT_LANGUAGE].get(key, key)
+        message = _TRANSLATIONS[constants.DEFAULT_LANGUAGE].get(key, key)
     if not values:
         return message
     return message.format(**values)
