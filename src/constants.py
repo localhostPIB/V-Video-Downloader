@@ -58,7 +58,6 @@ BUTTON_RELIEF: Final[Literal["flat"]] = "flat"
 BUTTON_CURSOR: Final[str] = "hand2"
 
 # Keyboard and context-menu bindings
-BIND_CONTROL_V: Final[str] = "<Control-v>"
 BIND_RIGHT_CLICK: Final[str] = "<Button-3>"
 EVENT_COMBOBOX_SELECTED: Final[str] = "<<ComboboxSelected>>"
 EVENT_PASTE: Final[str] = "<<Paste>>"

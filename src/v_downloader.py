@@ -139,12 +139,6 @@ class VDownloaderApp:
             self.root, font=constants.FONT_ENTRY, width=60
         )
         self.url_entry.pack(padx=40, pady=8, ipady=7)
-        self.url_entry.bind(
-            constants.BIND_CONTROL_V,
-            lambda _event: self.url_entry.event_generate(
-                constants.EVENT_PASTE
-            ),
-        )
         self._build_context_menu()
 
         path_frame = tk.Frame(self.root)
