@@ -55,6 +55,7 @@ class VDownloaderApp:
         self.config = config or AppConfig()
         self.save_path = self._init_save_path(self.config.default_download_dir)
         self._download_thread: threading.Thread | None = None
+        self._download_active = False
         self._status_key: str = constants.STATUS_READY
         self._status_kwargs: dict[str, object] = {}
         self._language_labels = i18n.get_language_labels()
@@ -163,6 +164,10 @@ class VDownloaderApp:
             command=self.select_folder,
         )
         self.change_folder_button.pack(side="right")
+        self._change_folder_default_bg = self.change_folder_button.cget("bg")
+        self._change_folder_default_active_bg = (
+            self.change_folder_button.cget("activebackground")
+        )
 
         self.download_button = tk.Button(
             self.root,
@@ -191,10 +196,18 @@ class VDownloaderApp:
         )
         self.status_label.pack()
 
+        self.log_label = tk.Label(
+            self.root,
+            text=i18n.translate(constants.LABEL_LOG),
+            font=constants.FONT_FIELD_LABEL,
+        )
+        self.log_label.pack(anchor="w", padx=40, pady=(10, 0))
+
         self.log_text = tk.Text(
             self.root, height=10, font=constants.FONT_LOG, state="disabled"
         )
-        self.log_text.pack(fill="both", padx=40, pady=15)
+        self._set_log_active(False)
+        self.log_text.pack(fill="both", padx=40, pady=(5, 15))
 
     def _build_context_menu(self) -> None:
         """Attach a cut/copy/paste menu to the URL entry."""
@@ -253,6 +266,10 @@ class VDownloaderApp:
             ValueError: If ``language`` is not supported.
 
         """
+        if language not in constants.SUPPORTED_LANGUAGES:
+            raise ValueError(f"Unsupported language: {language}")
+        if self._download_active:
+            return
         active = i18n.set_language(language)
         try:
             i18n.save_language_setting(active)
@@ -278,6 +295,7 @@ class VDownloaderApp:
         self.download_button.config(
             text=i18n.translate(constants.BUTTON_START_DOWNLOAD)
         )
+        self.log_label.config(text=i18n.translate(constants.LABEL_LOG))
         self.context_menu.entryconfig(
             0, label=i18n.translate(constants.MENU_CUT)
         )
@@ -315,6 +333,23 @@ class VDownloaderApp:
         """
         self.root.after(0, self._write_log, text)
 
+    def _set_log_active(self, active: bool) -> None:
+        """Switch the read-only log box between greyed-out and active colors.
+
+        Args:
+            active (bool): True shows the active look, False greys it out.
+
+        """
+        bg = (
+            constants.COLOR_WHITE
+            if active
+            else constants.COLOR_LOG_INACTIVE_BG
+        )
+        fg = constants.COLOR_BLACK if active else constants.COLOR_GRAY
+        self.log_text.config(
+            state="disabled", bg=bg, fg=fg
+        )
+
     def _write_log(self, text: str) -> None:
         """Append a line to the log widget and scroll to the end.
 
@@ -322,6 +357,7 @@ class VDownloaderApp:
             text (str): Message to append.
 
         """
+        self._set_log_active(True)
         self.log_text.config(state="normal")
         self.log_text.insert("end", text + "\n")
         self.log_text.see("end")
@@ -358,14 +394,55 @@ class VDownloaderApp:
         self.root.after(0, lambda: self.progress.config(value=value))
 
     def set_download_enabled(self, enabled: bool) -> None:
-        """Schedule the download button's state on the UI thread.
+        """Schedule control states on the UI thread.
 
         Args:
-            enabled (bool): True enables the button, False disables it.
+            enabled (bool): True enables the controls, False disables them.
 
         """
+        self.root.after(0, lambda: self._apply_controls_enabled(enabled))
+
+    def _apply_controls_enabled(self, enabled: bool) -> None:
+        """Enable or disable download-related controls.
+
+        Args:
+            enabled (bool): True enables the controls, False disables them.
+
+        """
+        self.language_combo.config(
+            state="readonly" if enabled else "disabled"
+        )
         state = "normal" if enabled else "disabled"
-        self.root.after(0, lambda: self.download_button.config(state=state))
+        self.url_entry.config(state=state)
+
+        if enabled:
+            download_bg = constants.COLOR_PRIMARY
+            download_fg = constants.COLOR_WHITE
+            download_active_bg = constants.COLOR_PRIMARY_ACTIVE
+            download_active_fg = constants.COLOR_WHITE
+            folder_bg = self._change_folder_default_bg
+            folder_active_bg = self._change_folder_default_active_bg
+        else:
+            download_bg = constants.COLOR_GRAY
+            download_fg = constants.COLOR_WHITE
+            download_active_bg = constants.COLOR_GRAY
+            download_active_fg = constants.COLOR_WHITE
+            folder_bg = constants.COLOR_GRAY
+            folder_active_bg = constants.COLOR_GRAY
+
+        self.download_button.config(
+            state=state,
+            bg=download_bg,
+            fg=download_fg,
+            activebackground=download_active_bg,
+            activeforeground=download_active_fg,
+            disabledforeground=constants.COLOR_WHITE,
+        )
+        self.change_folder_button.config(
+            state=state,
+            bg=folder_bg,
+            activebackground=folder_active_bg,
+        )
 
     def progress_hook(self, data: dict[str, Any]) -> None:
         """Translate a yt-dlp progress event into UI updates.
@@ -409,6 +486,7 @@ class VDownloaderApp:
             )
             return
 
+        self._download_active = True
         self.set_download_enabled(False)
         self.set_progress(0)
         self.set_status_key(constants.STATUS_PREPARING)
@@ -456,6 +534,7 @@ class VDownloaderApp:
                 ),
             )
         finally:
+            self._download_active = False
             self.set_download_enabled(True)
 
     def _handle_error(

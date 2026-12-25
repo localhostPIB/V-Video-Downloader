@@ -14,11 +14,13 @@ if __package__:
     from . import constants, i18n
     from .config import resolve_ffmpeg_location, validate_download_dir
     from .errors import DownloadError, InvalidURLError
+    from .utils import FilenameUtils
 else:
     import constants
     import i18n
     from config import resolve_ffmpeg_location, validate_download_dir
     from errors import DownloadError, InvalidURLError
+    from utils import FilenameUtils
 
 
 ProgressCallback = Callable[[dict[str, Any]], None]
@@ -121,8 +123,42 @@ class VideoDownloaderService:
             "ca_certs": certifi.where(),
             "ffmpeg_location": self.ffmpeg_location,
             "progress_hooks": [self._progress_hook],
+            "post_hooks": [self._sanitize_downloaded_file],
             "noplaylist": constants.NO_PLAYLIST,
         }
+
+    def _sanitize_downloaded_file(self, filename: str) -> None:
+        """Rename a downloaded file to a cross-platform-safe name.
+
+        Args:
+            filename (str): Path reported by yt-dlp after download.
+
+        """
+        if not filename:
+            return
+        safe_path = FilenameUtils.sanitize_path(filename)
+        if safe_path == filename:
+            return
+        directory = os.path.dirname(safe_path) or "."
+        base = os.path.basename(safe_path)
+        stem, ext = os.path.splitext(base)
+        candidate = safe_path
+        counter = 1
+        while os.path.exists(candidate) and os.path.abspath(candidate) != os.path.abspath(filename):
+            candidate = os.path.join(directory, f"{stem}_{counter}{ext}")
+            counter += 1
+        try:
+            os.replace(filename, candidate)
+            self._log(
+                i18n.translate(
+                    constants.LOG_FILENAME_SANITIZED,
+                    original=os.path.basename(filename),
+                    sanitized=os.path.basename(candidate),
+                )
+            )
+        except OSError:
+            # If rename fails, keep the original file rather than failing download.
+            return
 
     def download(self, url: str) -> None:
         """Download a single video to the configured directory.

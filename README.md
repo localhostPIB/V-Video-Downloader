@@ -95,9 +95,9 @@ This project includes a Windows build script (`build.bat`) that creates a standa
 
 - Windows
 - Python launcher (`py`) installed
-- FFmpeg binaries placed in:
-  - `ffmpeg\ffmpeg.exe`
-  - `ffmpeg\ffprobe.exe`
+- FFmpeg binaries in `ffmpeg\ffmpeg.exe` and `ffmpeg\ffprobe.exe`:
+  - `build.bat` downloads them automatically if they are missing
+  - you can also place them there manually
 
 ### Build
 
@@ -111,6 +111,7 @@ The script will:
 
 - create a virtual environment (if missing)
 - install required packages
+- download `ffmpeg.exe` and `ffprobe.exe` into `ffmpeg\` (only if missing)
 - build a one-file, windowed executable with PyInstaller
 
 Output:
