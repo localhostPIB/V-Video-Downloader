@@ -17,5 +17,9 @@ class FFmpegNotFoundError(VDownloaderError):
     """Raised when no usable FFmpeg executable can be found."""
 
 
+class QualityExtractionError(VDownloaderError):
+    """Raised when available video qualities cannot be retrieved."""
+
+
 class DownloadError(VDownloaderError):
     """Raised when a video download or post-processing step fails."""

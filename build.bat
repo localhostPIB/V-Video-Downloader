@@ -71,20 +71,27 @@ venv\Scripts\python.exe -m PyInstaller ^
     --onefile ^
     --windowed ^
     --name "V-Video-Downloader" ^
-    --paths "src" ^
-    --hidden-import config ^
-    --hidden-import downloader ^
-    --hidden-import errors ^
-    --hidden-import constants ^
-    --hidden-import i18n ^
-    --hidden-import locales ^
-    --hidden-import locales.de ^
-    --hidden-import locales.en ^
+    --icon "resources\icon.ico" ^
+    --paths "." ^
+    --hidden-import src.config ^
+    --hidden-import src.constants ^
+    --hidden-import src.downloader ^
+    --hidden-import src.errors ^
+    --hidden-import src.i18n ^
+    --hidden-import src.main ^
+    --hidden-import src.locales ^
+    --hidden-import src.locales.de ^
+    --hidden-import src.locales.en ^
+    --hidden-import src.utils ^
+    --hidden-import src.v_downloader ^
+    --hidden-import src.v_downloader.__main__ ^
     --collect-all yt_dlp ^
     --collect-data certifi ^
+    --add-data "resources\icon.ico;resources" ^
+    --add-data "resources\icon.png;resources" ^
     --add-binary "ffmpeg\ffmpeg.exe;ffmpeg" ^
     --add-binary "ffmpeg\ffprobe.exe;ffmpeg" ^
-    src\v_downloader.py
+    src\main.py
 
 echo.
 echo BUILD FERTIG!

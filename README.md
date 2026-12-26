@@ -8,10 +8,11 @@ The app provides a small GUI where you can paste a video URL, choose a download 
 - Simple Tkinter-based desktop interface
 - English and German UI with automatic language detection and a language switcher
 - Download videos from supported URLs via `yt-dlp`
+- Automatic detection of available quality levels as soon as a URL is entered, selectable in the **Quality** / **Qualität** dropdown
 - Choose a custom download directory (defaults to your `Downloads` folder)
 - Progress display and status/log output
 - FFmpeg integration for merging audio/video into MP4
-- Windows build script for creating a standalone `.exe` with PyInstaller
+- Build scripts for Windows (`build.bat`), Linux, and macOS (`build.sh`) with platform-specific icons
 
 ## Requirements
 
@@ -27,25 +28,42 @@ Python dependencies are listed in `requirements.txt`:
 
 - `yt-dlp`
 - `certifi`
-- `pyinstaller` (only needed for building the Windows executable)
+- `pyinstaller` (only needed for building standalone executables)
 
 ## Project Structure
 
 ```text
 .
 ├── build.bat              # Windows build script (PyInstaller)
+├── build.sh               # Linux/macOS build script (PyInstaller)
 ├── requirements.txt       # Python dependencies
 ├── ffmpeg/                # Place ffmpeg binaries here (for bundled builds)
-└── src/
-    ├── v_downloader.py    # Tkinter GUI entry point
-    ├── downloader.py      # Download logic (yt-dlp)
-    ├── config.py          # App config and path/FFmpeg resolution
-    ├── constants.py       # Shared constants and translation keys
-    ├── i18n.py            # Language detection, settings, and translation
+├── resources/             # Application icons
+│   ├── icon.ico           # Windows (embedded EXE icon + window icon)
+│   ├── icon.icns          # macOS (app bundle / Dock icon)
+│   └── icon.png           # Linux & Tkinter window icon
+└── src/                   # Top-level Python package
+    ├── __init__.py
+    ├── main.py            # Main launcher class (``python -m src.main``)
+    ├── v_downloader/      # Tkinter GUI (__init__.py, __main__.py)
+    │   ├── __init__.py
+    │   └── __main__.py
+    ├── downloader/        # Download logic (yt-dlp)
+    │   └── __init__.py
+    ├── config/            # App config and path/FFmpeg resolution
+    │   └── __init__.py
+    ├── constants/         # Shared constants and translation keys
+    │   └── __init__.py
+    ├── i18n/              # Language detection, settings, and translation
+    │   └── __init__.py
     ├── locales/           # Translation dictionaries (de.py, en.py)
+    │   ├── __init__.py
     │   ├── de.py
     │   └── en.py
-    └── errors.py          # Custom application errors
+    ├── utils/             # Filename sanitization helpers
+    │   └── __init__.py
+    └── errors/            # Custom application errors
+        └── __init__.py
 ```
 
 ## Run From Source
@@ -84,22 +102,36 @@ Python dependencies are listed in `requirements.txt`:
 5. Start the app:
 
    ```bash
-   python src/v_downloader.py
+   python -m src.main
    ```
 
-## Build a Windows Executable
+   Running `main.py` directly also works (from the `src/` folder or from the project root):
 
-This project includes a Windows build script (`build.bat`) that creates a standalone executable using PyInstaller.
+   ```bash
+   cd src && python3 main.py
+   # or: python3 src/main.py
+   ```
 
-### Prerequisites
+   Alternatively, start it via the `Main` class directly:
 
-- Windows
-- Python launcher (`py`) installed
+   ```python
+   from src.main import Main
+
+   Main().run()  # or Main.start()
+   ```
+
+## Build Standalone Executables
+
+Two PyInstaller build scripts are included: `build.bat` for Windows and `build.sh` for Linux/macOS. Both create a virtual environment (if missing), install `requirements.txt`, bundle the icons from `resources/`, and build a one-file, windowed application.
+
+### Windows (`build.bat`)
+
+Prerequisites:
+
+- Windows with the Python launcher (`py`) installed
 - FFmpeg binaries in `ffmpeg\ffmpeg.exe` and `ffmpeg\ffprobe.exe`:
   - `build.bat` downloads them automatically if they are missing
   - you can also place them there manually
-
-### Build
 
 Run:
 
@@ -107,27 +139,57 @@ Run:
 build.bat
 ```
 
-The script will:
-
-- create a virtual environment (if missing)
-- install required packages
-- download `ffmpeg.exe` and `ffprobe.exe` into `ffmpeg\` (only if missing)
-- build a one-file, windowed executable with PyInstaller
-
-Output:
+Embeds `resources\icon.ico` as the EXE and window/taskbar icon. Output:
 
 ```text
 dist\V-Video-Downloader.exe
 ```
+
+### Linux and macOS (`build.sh`)
+
+Prerequisites:
+
+- Linux or macOS with `python3`
+- FFmpeg (`ffmpeg` and `ffprobe`) installed system-wide and available on `PATH` (the script does not download FFmpeg binaries)
+
+Run from the project root:
+
+```bash
+./build.sh
+```
+
+- **macOS:** embeds `resources/icon.icns` into `dist/V-Video-Downloader.app` (Finder/Dock icon)
+- **Linux:** bundles `resources/icon.png`, which Tkinter sets as the window icon; it can also be referenced by a `.desktop` launcher. Linux executables cannot embed an icon into the ELF file itself.
+
+Output:
+
+```text
+dist/V-Video-Downloader          # Linux
+dist/V-Video-Downloader.app      # macOS
+```
+
+### Application Icon
+
+All icons in `resources/` have a transparent exterior background and are bundled into every build:
+
+| Platform | File | Usage |
+| --- | --- | --- |
+| Windows | `resources/icon.ico` | EXE icon (`--icon`) and window/taskbar icon (`iconbitmap`) |
+| macOS | `resources/icon.icns` | `.app` bundle / Finder / Dock icon (`--icon`) |
+| Linux | `resources/icon.png` | Tkinter window icon (`iconphoto`) and desktop entry |
+
+Quelle: [pixabay.com/illustrations/download-cloud-data-online-1956182/](https://pixabay.com/illustrations/download-cloud-data-online-1956182/)  
+Ersteller: [coffeebeanworks](https://pixabay.com/users/coffeebeanworks-558718/)
 
 ## Usage
 
 1. Launch the application.
 2. If needed, change the language in the **Language** / **Sprache** selector. The choice is saved for the next start.
 3. Paste a video URL (`http://` or `https://`).
-4. (Optional) Change the download folder.
-5. Click **START DOWNLOAD** / **DOWNLOAD STARTEN**.
-6. Wait for the download and processing to finish.
+4. (Optional) Choose a quality level from the **Quality** / **Qualität** dropdown once the available levels have been detected ("Best quality (Automatic)" / "Beste Qualität (Automatisch)" is selected by default).
+5. (Optional) Change the download folder.
+6. Click **START DOWNLOAD** / **DOWNLOAD STARTEN**.
+7. Wait for the download and processing to finish.
 
 Downloaded files are saved to the selected folder using the video title as the filename.
 
@@ -152,8 +214,9 @@ The app starts with the language from your system locale. If no supported locale
 - **Download fails for a specific URL**
   - Verify the URL is valid and supported by `yt-dlp`.
   - Try updating `yt-dlp` to the latest version.
-- **Windows build issues**
-  - Rebuild using the included `build.bat` after cleaning previous build artifacts (`build/`, `dist/`) if needed.
+- **Build issues**
+  - Rebuild using `build.bat` (Windows) or `./build.sh` (Linux/macOS) after cleaning previous build artifacts (`build/`, `dist/`) if needed.
+  - On Linux/macOS, ensure `ffmpeg` and `ffprobe` are on `PATH` before building.
 
 ## License
 

@@ -5,10 +5,7 @@ from __future__ import annotations
 import os
 import re
 
-if __package__:
-    from . import constants
-else:
-    import constants
+from src import constants
 
 
 class FilenameUtils:

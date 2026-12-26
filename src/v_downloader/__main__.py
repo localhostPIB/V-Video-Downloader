@@ -3,32 +3,35 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
+from urllib.parse import urlparse
 
-if __package__:
-    from . import constants, i18n
-    from .config import AppConfig, validate_download_dir
-    from .downloader import VideoDownloaderService
-    from .errors import (
-        DownloadDirectoryError,
-        FFmpegNotFoundError,
-        InvalidURLError,
-        VDownloaderError,
+if __package__ in (None, ""):
+    # Allow direct execution: python3 src/v_downloader/__main__.py
+    sys.path.insert(
+        0,
+        os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        ),
     )
-else:
-    import constants
-    import i18n
-    from config import AppConfig, validate_download_dir
-    from downloader import VideoDownloaderService
-    from errors import (
-        DownloadDirectoryError,
-        FFmpegNotFoundError,
-        InvalidURLError,
-        VDownloaderError,
-    )
+
+from src import constants, i18n  # noqa: E402
+from src.config import AppConfig, get_project_root, validate_download_dir  # noqa: E402
+from src.downloader import (  # noqa: E402
+    QualityOption,
+    VideoDownloaderService,
+    quality_option_label,
+)
+from src.errors import (  # noqa: E402
+    DownloadDirectoryError,
+    FFmpegNotFoundError,
+    InvalidURLError,
+    VDownloaderError,
+)
 
 
 class VDownloaderApp:
@@ -39,6 +42,7 @@ class VDownloaderApp:
         config (AppConfig): Title, geometry, and default download path.
         save_path (str): Currently selected download directory.
         language_combo (ttk.Combobox): Widget for switching the UI language.
+        quality_combo (ttk.Combobox): Widget for selecting the video quality.
 
     """
 
@@ -62,6 +66,15 @@ class VDownloaderApp:
         self._language_codes = {
             label: code for code, label in self._language_labels.items()
         }
+        self._quality_options: list[QualityOption] = [
+            QualityOption(
+                height=None, format_selector=constants.VIDEO_FORMAT
+            )
+        ]
+        self._quality_fetch_generation = 0
+        self._quality_debounce_id: str | None = None
+        self._quality_fetch_active = False
+        self._last_fetched_url: str | None = None
 
         self._configure_window()
         self._build_ui()
@@ -83,10 +96,26 @@ class VDownloaderApp:
             return os.path.expanduser("~")
 
     def _configure_window(self) -> None:
-        """Apply title, geometry, and resize rules to the root window."""
+        """Apply title, geometry, icon, and resize rules to the root window."""
         self.root.title(self.config.app_title)
         self.root.geometry(self.config.window_size)
         self.root.resizable(False, False)
+        self._set_window_icon()
+
+    def _set_window_icon(self) -> None:
+        """Load the bundled icon for the window and taskbar/dock."""
+        resources_dir = os.path.join(get_project_root(), "resources")
+        ico_path = os.path.join(resources_dir, "icon.ico")
+        png_path = os.path.join(resources_dir, "icon.png")
+        try:
+            if sys.platform == "win32" and os.path.isfile(ico_path):
+                self.root.iconbitmap(ico_path)
+            elif os.path.isfile(png_path):
+                self._icon_image = tk.PhotoImage(file=png_path)
+                self.root.iconphoto(True, self._icon_image)
+        except tk.TclError:
+            # Some Tk builds (notably older macOS) do not support iconphoto.
+            pass
 
     def _build_ui(self) -> None:
         """Create and pack all widgets of the main window."""
@@ -141,6 +170,23 @@ class VDownloaderApp:
         )
         self.url_entry.pack(padx=40, pady=8, ipady=7)
         self._build_context_menu()
+        self._bind_url_events()
+
+        quality_frame = tk.Frame(self.root)
+        quality_frame.pack(anchor="w", padx=40, pady=(0, 5))
+        self.quality_label = tk.Label(
+            quality_frame,
+            text=i18n.translate(constants.LABEL_QUALITY),
+            font=constants.FONT_PATH_LABEL,
+        )
+        self.quality_label.pack(side="left", padx=(0, 8))
+        self.quality_combo = ttk.Combobox(
+            quality_frame,
+            state="disabled",
+            width=35,
+        )
+        self._refresh_quality_display()
+        self.quality_combo.pack(side="left")
 
         path_frame = tk.Frame(self.root)
         path_frame.pack(fill="x", padx=40, pady=10)
@@ -243,6 +289,204 @@ class VDownloaderApp:
 
         self.url_entry.bind(constants.BIND_RIGHT_CLICK, show_context_menu)
 
+    def _bind_url_events(self) -> None:
+        """Detect URL edits and pastes to refresh available qualities."""
+        self.url_entry.bind("<KeyRelease>", self._on_url_changed)
+        self.url_entry.bind(constants.EVENT_PASTE, self._on_url_changed)
+
+    def _on_url_changed(self, _event: tk.Event) -> None:
+        """Debounce URL changes before fetching the quality levels.
+
+        Args:
+            _event (tk.Event): Key or paste event; it is unused.
+
+        """
+        if self._quality_debounce_id is not None:
+            self.root.after_cancel(self._quality_debounce_id)
+        self._quality_debounce_id = self.root.after(
+            constants.QUALITY_DEBOUNCE_MS, self._start_quality_fetch
+        )
+
+    def _start_quality_fetch(self) -> None:
+        """Start a background quality lookup for the current URL."""
+        self._quality_debounce_id = None
+        if self._download_active:
+            return
+        url = self.url_entry.get().strip()
+        try:
+            valid_url = VideoDownloaderService.validate_url(url)
+        except InvalidURLError:
+            self._reset_quality_options()
+            return
+        if not urlparse(valid_url).netloc:
+            return
+        if (
+            valid_url == self._last_fetched_url
+            and len(self._quality_options) > 1
+        ):
+            return
+
+        self._quality_fetch_generation += 1
+        generation = self._quality_fetch_generation
+        self._quality_fetch_active = True
+        self._update_quality_state()
+        self.set_status_key(constants.STATUS_FETCHING_QUALITIES)
+
+        threading.Thread(
+            target=self._run_quality_fetch,
+            args=(valid_url, generation),
+            daemon=True,
+        ).start()
+
+    def _run_quality_fetch(self, url: str, generation: int) -> None:
+        """Fetch quality options off the UI thread.
+
+        Args:
+            url (str): Validated video URL to inspect.
+            generation (int): Identifier used to discard outdated results.
+
+        """
+        try:
+            options = VideoDownloaderService.fetch_quality_options(url)
+        except Exception as exc:  # noqa: BLE001 - log and keep auto fallback
+            self.root.after(
+                0,
+                lambda error=exc: self._finish_quality_fetch_failure(
+                    error, generation
+                ),
+            )
+        else:
+            self.root.after(
+                0,
+                lambda: self._apply_quality_options(
+                    options, generation, url
+                ),
+            )
+
+    def _apply_quality_options(
+        self, options: list[QualityOption], generation: int, url: str
+    ) -> None:
+        """Show the fetched quality levels in the dropdown.
+
+        Args:
+            options (list[QualityOption]): Detected quality levels.
+            generation (int): Identifier used to discard outdated results.
+            url (str): URL the options were fetched for.
+
+        """
+        if generation != self._quality_fetch_generation:
+            return
+        self._quality_fetch_active = False
+        if self._download_active:
+            return
+        previous_height = self._selected_quality().height
+        self._quality_options = options
+        self._last_fetched_url = url
+        self._refresh_quality_display(preferred_height=previous_height)
+        self.write_log(
+            i18n.translate(
+                constants.LOG_QUALITIES_FOUND, count=len(options) - 1
+            )
+        )
+        self.set_status_key(constants.STATUS_READY)
+
+    def _finish_quality_fetch_failure(
+        self, exc: Exception, generation: int
+    ) -> None:
+        """Keep the automatic option when quality detection fails.
+
+        Args:
+            exc (Exception): Cause of the failed extraction.
+            generation (int): Identifier used to discard outdated results.
+
+        """
+        if generation != self._quality_fetch_generation:
+            return
+        self._quality_fetch_active = False
+        if self._download_active:
+            return
+        self._quality_options = [
+            QualityOption(
+                height=None, format_selector=constants.VIDEO_FORMAT
+            )
+        ]
+        self._last_fetched_url = None
+        self._refresh_quality_display()
+        self.write_log(
+            i18n.translate(
+                constants.LOG_QUALITY_FETCH_FAILED, error=exc
+            )
+        )
+        self.set_status_key(constants.STATUS_READY)
+
+    def _reset_quality_options(self) -> None:
+        """Clear detected qualities when the URL is no longer usable."""
+        self._quality_fetch_generation += 1
+        self._quality_fetch_active = False
+        self._last_fetched_url = None
+        self._quality_options = [
+            QualityOption(
+                height=None, format_selector=constants.VIDEO_FORMAT
+            )
+        ]
+        self._refresh_quality_display()
+        self.set_status_key(constants.STATUS_READY)
+
+    def _quality_labels(self) -> list[str]:
+        """Return the translated labels of the available quality options.
+
+        Returns:
+            list[str]: Display labels for the quality dropdown.
+
+        """
+        return [
+            quality_option_label(option) for option in self._quality_options
+        ]
+
+    def _selected_quality(self) -> QualityOption:
+        """Return the quality option currently selected in the dropdown.
+
+        Returns:
+            QualityOption: Matching option, or the automatic default.
+
+        """
+        selected_label = self.quality_combo.get()
+        for option in self._quality_options:
+            if quality_option_label(option) == selected_label:
+                return option
+        return self._quality_options[0]
+
+    def _refresh_quality_display(
+        self, preferred_height: int | None = None
+    ) -> None:
+        """Update dropdown values and restore a previously chosen height.
+
+        Args:
+            preferred_height (int | None): Height to re-select if present.
+
+        """
+        labels = self._quality_labels()
+        self.quality_combo.config(values=labels)
+        if preferred_height is not None:
+            for option in self._quality_options:
+                if option.height == preferred_height:
+                    self.quality_combo.set(quality_option_label(option))
+                    break
+            else:
+                self.quality_combo.set(labels[0])
+        else:
+            self.quality_combo.set(labels[0])
+        self._update_quality_state()
+
+    def _update_quality_state(self) -> None:
+        """Enable the quality dropdown only while idle."""
+        state = (
+            "disabled"
+            if self._download_active or self._quality_fetch_active
+            else "readonly"
+        )
+        self.quality_combo.config(state=state)
+
     def _on_language_selected(self, _event: tk.Event) -> None:
         """Handle a selection in the language combo box.
 
@@ -286,6 +530,9 @@ class VDownloaderApp:
             text=i18n.translate(constants.LABEL_LANGUAGE)
         )
         self.url_label.config(text=i18n.translate(constants.LABEL_VIDEO_URL))
+        self.quality_label.config(text=i18n.translate(constants.LABEL_QUALITY))
+        previous_height = self._selected_quality().height
+        self._refresh_quality_display(preferred_height=previous_height)
         self.save_path_label.config(
             text=i18n.translate(constants.LABEL_SAVE_PATH)
         )
@@ -414,6 +661,7 @@ class VDownloaderApp:
         )
         state = "normal" if enabled else "disabled"
         self.url_entry.config(state=state)
+        self._update_quality_state()
 
         if enabled:
             download_bg = constants.COLOR_PRIMARY
@@ -486,6 +734,11 @@ class VDownloaderApp:
             )
             return
 
+        if self._quality_debounce_id is not None:
+            self.root.after_cancel(self._quality_debounce_id)
+            self._quality_debounce_id = None
+
+        format_selector = self._selected_quality().format_selector
         self._download_active = True
         self.set_download_enabled(False)
         self.set_progress(0)
@@ -494,16 +747,20 @@ class VDownloaderApp:
 
         self._download_thread = threading.Thread(
             target=self._run_download,
-            args=(valid_url,),
+            args=(valid_url, format_selector),
             daemon=True,
         )
         self._download_thread.start()
 
-    def _run_download(self, url: str) -> None:
+    def _run_download(
+        self, url: str, format_selector: str | None
+    ) -> None:
         """Run the download service and report its outcome in the UI.
 
         Args:
             url (str): Validated video URL to download.
+            format_selector (str | None): yt-dlp format expression for the
+                selected quality.
 
         """
         try:
@@ -512,7 +769,7 @@ class VDownloaderApp:
                 progress_callback=self.progress_hook,
                 log_callback=self.write_log,
             )
-            service.download(url)
+            service.download(url, format_selector=format_selector)
         except FFmpegNotFoundError as exc:
             self._handle_error(
                 constants.DIALOG_FFMPEG_ERROR_TITLE,
@@ -562,10 +819,9 @@ class VDownloaderApp:
 
 def main() -> None:
     """Initialize localization, create the root window, and run the loop."""
-    i18n.initialize_language()
-    root = tk.Tk()
-    VDownloaderApp(root)
-    root.mainloop()
+    from src.main import Main
+
+    Main().run()
 
 
 if __name__ == "__main__":

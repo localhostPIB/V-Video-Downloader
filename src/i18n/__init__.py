@@ -7,12 +7,8 @@ import locale
 import os
 from typing import Final
 
-if __package__:
-    from . import constants
-    from .locales import de, en
-else:
-    import constants
-    from locales import de, en
+from src import constants
+from src.locales import de, en
 
 
 _TRANSLATIONS: Final[dict[str, dict[str, str]]] = {

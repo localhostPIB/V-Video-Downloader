@@ -7,13 +7,8 @@ import shutil
 import sys
 from dataclasses import dataclass
 
-if __package__:
-    from . import constants, i18n
-    from .errors import DownloadDirectoryError, FFmpegNotFoundError
-else:
-    import constants
-    import i18n
-    from errors import DownloadDirectoryError, FFmpegNotFoundError
+from src import constants, i18n
+from src.errors import DownloadDirectoryError, FFmpegNotFoundError
 
 
 @dataclass(frozen=True)
@@ -65,7 +60,10 @@ def get_project_root() -> str:
             "_MEIPASS",
             os.path.dirname(os.path.abspath(sys.executable)),
         )
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # __file__ is src/<package>/__init__.py, so go up three levels.
+    return os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
 
 
 def resolve_ffmpeg_location() -> str:

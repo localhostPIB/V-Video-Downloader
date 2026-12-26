@@ -4,7 +4,7 @@ from typing import Final, Literal
 
 # Application configuration
 APP_TITLE: Final[str] = "V Video Downloader"
-WINDOW_SIZE: Final[str] = "600x560"
+WINDOW_SIZE: Final[str] = "600x600"
 DOWNLOADS_DIR_NAME: Final[str] = "Downloads"
 
 # Language settings
@@ -29,6 +29,7 @@ VIDEO_FORMAT: Final[str] = "bestvideo+bestaudio/best"
 MERGE_OUTPUT_FORMAT: Final[str] = "mp4"
 NO_PLAYLIST: Final[bool] = True
 URL_SCHEMES: Final[tuple[str, str]] = ("http://", "https://")
+QUALITY_DEBOUNCE_MS: Final[int] = 600
 
 # Filename sanitization (cross-platform: Windows, macOS, Linux)
 INVALID_FILENAME_CHARS_PATTERN: Final[str] = r'[<>:"/\\|?*\x00-\x1f]'
@@ -77,6 +78,7 @@ APP_HEADING: Final[str] = "app_heading"
 APP_SUBTITLE: Final[str] = "app_subtitle"
 LABEL_LANGUAGE: Final[str] = "label_language"
 LABEL_VIDEO_URL: Final[str] = "label_video_url"
+LABEL_QUALITY: Final[str] = "label_quality"
 LABEL_SAVE_PATH: Final[str] = "label_save_path"
 LABEL_LOG: Final[str] = "label_log"
 BUTTON_CHANGE_FOLDER: Final[str] = "button_change_folder"
@@ -84,7 +86,10 @@ BUTTON_START_DOWNLOAD: Final[str] = "button_start_download"
 MENU_CUT: Final[str] = "menu_cut"
 MENU_COPY: Final[str] = "menu_copy"
 MENU_PASTE: Final[str] = "menu_paste"
+QUALITY_AUTO: Final[str] = "quality_auto"
+QUALITY_HEIGHT: Final[str] = "quality_height"
 STATUS_READY: Final[str] = "status_ready"
+STATUS_FETCHING_QUALITIES: Final[str] = "status_fetching_qualities"
 STATUS_PREPARING: Final[str] = "status_preparing"
 STATUS_PROCESSING: Final[str] = "status_processing"
 STATUS_DOWNLOAD_PROGRESS: Final[str] = "status_download_progress"
@@ -97,6 +102,8 @@ LOG_PREFIX_FFMPEG: Final[str] = "log_prefix_ffmpeg"
 LOG_FFMPEG_FOUND: Final[str] = "log_ffmpeg_found"
 LOG_SAVE_PATH: Final[str] = "log_save_path"
 LOG_FILENAME_SANITIZED: Final[str] = "log_filename_sanitized"
+LOG_QUALITIES_FOUND: Final[str] = "log_qualities_found"
+LOG_QUALITY_FETCH_FAILED: Final[str] = "log_quality_fetch_failed"
 DIALOG_INVALID_FOLDER_TITLE: Final[str] = "dialog_invalid_folder_title"
 DIALOG_INPUT_ERROR_TITLE: Final[str] = "dialog_input_error_title"
 DIALOG_SUCCESS_TITLE: Final[str] = "dialog_success_title"
@@ -115,6 +122,7 @@ ERROR_DOWNLOAD_DIR_NOT_WRITABLE: Final[str] = (
 )
 ERROR_URL_MISSING: Final[str] = "error_url_missing"
 ERROR_URL_SCHEME: Final[str] = "error_url_scheme"
+ERROR_QUALITY_FETCH_FAILED: Final[str] = "error_quality_fetch_failed"
 ERROR_DOWNLOAD_FAILED: Final[str] = "error_download_failed"
 ERROR_DOWNLOAD_FILESYSTEM: Final[str] = "error_download_filesystem"
 ERROR_DOWNLOAD_UNEXPECTED: Final[str] = "error_download_unexpected"
