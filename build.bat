@@ -16,7 +16,7 @@ echo.
 echo Install dependency...
 
 venv\Scripts\python.exe -m pip install --upgrade pip
-venv\Scripts\python.exe -m pip install yt-dlp certifi pyinstaller
+venv\Scripts\python.exe -m pip install --upgrade yt-dlp certifi pyinstaller
 
 echo.
 echo Checking FFmpeg...

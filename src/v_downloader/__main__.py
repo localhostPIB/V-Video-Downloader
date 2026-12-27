@@ -6,6 +6,7 @@ import os
 import sys
 import threading
 import tkinter as tk
+from dataclasses import replace
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 from urllib.parse import urlparse
@@ -20,15 +21,24 @@ if __package__ in (None, ""):
     )
 
 from src import constants, i18n  # noqa: E402
-from src.config import AppConfig, get_project_root, validate_download_dir  # noqa: E402
+from src.config import (  # noqa: E402
+    AppConfig,
+    CookiesConfig,
+    get_project_root,
+    resolve_js_runtimes,
+    validate_download_dir,
+)
 from src.downloader import (  # noqa: E402
     QualityOption,
     VideoDownloaderService,
     quality_option_label,
 )
 from src.errors import (  # noqa: E402
+    AgeRestrictedError,
+    CookiesConfigError,
     DownloadDirectoryError,
     FFmpegNotFoundError,
+    FormatUnavailableError,
     InvalidURLError,
     VDownloaderError,
 )
@@ -41,6 +51,7 @@ class VDownloaderApp:
         root (tk.Tk): Root widget that hosts the application.
         config (AppConfig): Title, geometry, and default download path.
         save_path (str): Currently selected download directory.
+        cookies (CookiesConfig): Active cookie authentication settings.
         language_combo (ttk.Combobox): Widget for switching the UI language.
         quality_combo (ttk.Combobox): Widget for selecting the video quality.
 
@@ -75,6 +86,17 @@ class VDownloaderApp:
         self._quality_debounce_id: str | None = None
         self._quality_fetch_active = False
         self._last_fetched_url: str | None = None
+        self.cookies = CookiesConfig.from_settings()
+        self._cookie_mode_keys = {
+            constants.COOKIE_MODE_NONE: constants.COOKIES_MODE_NONE,
+            constants.COOKIE_MODE_FILE: constants.COOKIES_MODE_FILE,
+            constants.COOKIE_MODE_BROWSER: constants.COOKIES_MODE_BROWSER,
+        }
+        self._cookie_mode_values = {
+            i18n.translate(key): mode
+            for mode, key in self._cookie_mode_keys.items()
+        }
+        self._cookies_widgets_ready = False
 
         self._configure_window()
         self._build_ui()
@@ -183,10 +205,18 @@ class VDownloaderApp:
         self.quality_combo = ttk.Combobox(
             quality_frame,
             state="disabled",
-            width=35,
+            width=32,
         )
         self._refresh_quality_display()
         self.quality_combo.pack(side="left")
+        self.retry_qualities_button = tk.Button(
+            quality_frame,
+            text=i18n.translate(constants.BUTTON_RETRY_QUALITIES),
+            command=self.retry_quality_fetch,
+        )
+        self.retry_qualities_button.pack(side="left", padx=(8, 0))
+
+        self._build_cookies_row()
 
         path_frame = tk.Frame(self.root)
         path_frame.pack(fill="x", padx=40, pady=10)
@@ -289,6 +319,171 @@ class VDownloaderApp:
 
         self.url_entry.bind(constants.BIND_RIGHT_CLICK, show_context_menu)
 
+    def _cookie_mode_label(self, mode: str) -> str:
+        """Return the translated label for a cookie authentication mode.
+
+        Args:
+            mode (str): Mode constant from ``constants.COOKIE_MODES``.
+
+        Returns:
+            str: Display label for the mode dropdown.
+
+        """
+        return i18n.translate(
+            self._cookie_mode_keys.get(mode, constants.COOKIES_MODE_NONE)
+        )
+
+    def _cookie_mode_choices(self) -> list[str]:
+        """Return the translated choices for the cookie mode dropdown.
+
+        Returns:
+            list[str]: Labels in the order of ``constants.COOKIE_MODES``.
+
+        """
+        return [self._cookie_mode_label(mode) for mode in constants.COOKIE_MODES]
+
+    def _cookies_file_button_text(self) -> str:
+        """Return a compact label for the cookies file picker button.
+
+        Returns:
+            str: Selected filename, or the translated picker prompt.
+
+        """
+        path = self.cookies.file_path.strip()
+        if path:
+            name = os.path.basename(os.path.expanduser(path))
+            if len(name) > 20:
+                name = f"{name[:17]}..."
+            return name
+        return i18n.translate(constants.BUTTON_SELECT_COOKIES)
+
+    def _build_cookies_row(self) -> None:
+        """Create the row for configuring age-restriction cookie login."""
+        cookies_frame = tk.Frame(self.root)
+        cookies_frame.pack(anchor="w", padx=40, pady=(0, 5))
+        self.cookies_label = tk.Label(
+            cookies_frame,
+            text=i18n.translate(constants.LABEL_COOKIES),
+            font=constants.FONT_PATH_LABEL,
+        )
+        self.cookies_label.pack(side="left", padx=(0, 8))
+        self.cookies_mode_combo = ttk.Combobox(
+            cookies_frame,
+            values=self._cookie_mode_choices(),
+            state="readonly",
+            width=17,
+        )
+        self.cookies_mode_combo.bind(
+            constants.EVENT_COMBOBOX_SELECTED, self._on_cookies_mode_selected
+        )
+        self.cookies_mode_combo.pack(side="left")
+        self.cookies_file_button = tk.Button(
+            cookies_frame,
+            text=self._cookies_file_button_text(),
+            cursor=constants.BUTTON_CURSOR,
+            command=self.select_cookies_file,
+        )
+        self.cookies_browser_combo = ttk.Combobox(
+            cookies_frame,
+            values=list(constants.SUPPORTED_COOKIE_BROWSERS),
+            state="readonly",
+            width=12,
+        )
+        self.cookies_browser_combo.bind(
+            constants.EVENT_COMBOBOX_SELECTED,
+            self._on_cookies_browser_selected,
+        )
+        self._cookies_widgets_ready = True
+        self._refresh_cookies_display()
+
+    def _refresh_cookies_display(self) -> None:
+        """Show the widgets matching the active cookie authentication mode."""
+        self.cookies_mode_combo.set(self._cookie_mode_label(self.cookies.mode))
+        self.cookies_browser_combo.set(self.cookies.browser)
+        self.cookies_file_button.config(text=self._cookies_file_button_text())
+        self.cookies_file_button.pack_forget()
+        self.cookies_browser_combo.pack_forget()
+        if self.cookies.mode == constants.COOKIE_MODE_FILE:
+            self.cookies_file_button.pack(side="left", padx=(8, 0))
+        elif self.cookies.mode == constants.COOKIE_MODE_BROWSER:
+            self.cookies_browser_combo.pack(side="left", padx=(8, 0))
+        self._update_cookies_state()
+
+    def _update_cookies_state(self) -> None:
+        """Enable or disable the cookie controls while a task is running."""
+        if not self._cookies_widgets_ready:
+            return
+        locked = self._download_active or self._quality_fetch_active
+        combo_state = "disabled" if locked else "readonly"
+        self.cookies_mode_combo.config(state=combo_state)
+        self.cookies_browser_combo.config(state=combo_state)
+        self.cookies_file_button.config(
+            state="disabled" if locked else "normal"
+        )
+
+    def _save_cookies_settings(self) -> None:
+        """Persist the cookie configuration, logging failures."""
+        try:
+            self.cookies.save()
+        except OSError:
+            self.write_log(i18n.translate(constants.ERROR_SAVE_SETTINGS))
+
+    def _refresh_qualities_for_cookies(self) -> None:
+        """Re-detect qualities because the cookie source changed."""
+        self._last_fetched_url = None
+        if self.url_entry.get().strip():
+            self._start_quality_fetch(force=True)
+
+    def _on_cookies_mode_selected(self, _event: tk.Event) -> None:
+        """Handle a change of the cookie authentication mode.
+
+        Args:
+            _event (tk.Event): Tkinter selection event; it is unused.
+
+        """
+        mode = self._cookie_mode_values.get(self.cookies_mode_combo.get())
+        if mode is None or mode == self.cookies.mode:
+            return
+        self.cookies = replace(self.cookies, mode=mode)
+        self._save_cookies_settings()
+        self._refresh_cookies_display()
+        self._refresh_qualities_for_cookies()
+
+    def select_cookies_file(self) -> None:
+        """Prompt for a cookies.txt file and persist the chosen path."""
+        path = filedialog.askopenfilename(
+            title=i18n.translate(constants.BUTTON_SELECT_COOKIES),
+            filetypes=constants.COOKIE_FILE_DIALOG_TYPES,
+        )
+        if not path:
+            return
+        candidate = replace(self.cookies, file_path=path)
+        try:
+            candidate.resolve_cookie_file()
+        except CookiesConfigError as exc:
+            messagebox.showerror(
+                i18n.translate(constants.DIALOG_COOKIES_ERROR_TITLE), str(exc)
+            )
+            return
+        self.cookies = candidate
+        self._save_cookies_settings()
+        self._refresh_cookies_display()
+        self._refresh_qualities_for_cookies()
+
+    def _on_cookies_browser_selected(self, _event: tk.Event) -> None:
+        """Handle a change of the browser used for cookie extraction.
+
+        Args:
+            _event (tk.Event): Tkinter selection event; it is unused.
+
+        """
+        browser = self.cookies_browser_combo.get().strip().lower()
+        if not browser:
+            return
+        self.cookies = replace(self.cookies, browser=browser)
+        self._save_cookies_settings()
+        self._refresh_qualities_for_cookies()
+
     def _bind_url_events(self) -> None:
         """Detect URL edits and pastes to refresh available qualities."""
         self.url_entry.bind("<KeyRelease>", self._on_url_changed)
@@ -307,10 +502,21 @@ class VDownloaderApp:
             constants.QUALITY_DEBOUNCE_MS, self._start_quality_fetch
         )
 
-    def _start_quality_fetch(self) -> None:
-        """Start a background quality lookup for the current URL."""
+    def retry_quality_fetch(self) -> None:
+        """Force a new quality lookup (e.g. after configuring cookies)."""
+        if self._download_active or self._quality_fetch_active:
+            return
+        self._start_quality_fetch(force=True)
+
+    def _start_quality_fetch(self, *, force: bool = False) -> None:
+        """Start a background quality lookup for the current URL.
+
+        Args:
+            force (bool): Skip the cached-result check when True.
+
+        """
         self._quality_debounce_id = None
-        if self._download_active:
+        if self._download_active or self._quality_fetch_active:
             return
         url = self.url_entry.get().strip()
         try:
@@ -321,7 +527,8 @@ class VDownloaderApp:
         if not urlparse(valid_url).netloc:
             return
         if (
-            valid_url == self._last_fetched_url
+            not force
+            and valid_url == self._last_fetched_url
             and len(self._quality_options) > 1
         ):
             return
@@ -332,22 +539,28 @@ class VDownloaderApp:
         self._update_quality_state()
         self.set_status_key(constants.STATUS_FETCHING_QUALITIES)
 
+        cookies = self.cookies
         threading.Thread(
             target=self._run_quality_fetch,
-            args=(valid_url, generation),
+            args=(valid_url, generation, cookies),
             daemon=True,
         ).start()
 
-    def _run_quality_fetch(self, url: str, generation: int) -> None:
+    def _run_quality_fetch(
+        self, url: str, generation: int, cookies: CookiesConfig
+    ) -> None:
         """Fetch quality options off the UI thread.
 
         Args:
             url (str): Validated video URL to inspect.
             generation (int): Identifier used to discard outdated results.
+            cookies (CookiesConfig): Cookie configuration snapshot to use.
 
         """
         try:
-            options = VideoDownloaderService.fetch_quality_options(url)
+            options = VideoDownloaderService.fetch_quality_options(
+                url, cookies=cookies, log_callback=self.write_log
+            )
         except Exception as exc:  # noqa: BLE001 - log and keep auto fallback
             self.root.after(
                 0,
@@ -417,6 +630,8 @@ class VDownloaderApp:
                 constants.LOG_QUALITY_FETCH_FAILED, error=exc
             )
         )
+        if not isinstance(exc, FormatUnavailableError):
+            self.write_log(i18n.translate(constants.LOG_QUALITY_FALLBACK))
         self.set_status_key(constants.STATUS_READY)
 
     def _reset_quality_options(self) -> None:
@@ -486,6 +701,11 @@ class VDownloaderApp:
             else "readonly"
         )
         self.quality_combo.config(state=state)
+        if hasattr(self, "retry_qualities_button"):
+            self.retry_qualities_button.config(
+                state="disabled" if state == "disabled" else "normal"
+            )
+        self._update_cookies_state()
 
     def _on_language_selected(self, _event: tk.Event) -> None:
         """Handle a selection in the language combo box.
@@ -515,6 +735,7 @@ class VDownloaderApp:
         if self._download_active:
             return
         active = i18n.set_language(language)
+        resolve_js_runtimes.cache_clear()
         try:
             i18n.save_language_setting(active)
         except OSError:
@@ -531,8 +752,18 @@ class VDownloaderApp:
         )
         self.url_label.config(text=i18n.translate(constants.LABEL_VIDEO_URL))
         self.quality_label.config(text=i18n.translate(constants.LABEL_QUALITY))
+        self.retry_qualities_button.config(
+            text=i18n.translate(constants.BUTTON_RETRY_QUALITIES)
+        )
         previous_height = self._selected_quality().height
         self._refresh_quality_display(preferred_height=previous_height)
+        self._cookie_mode_values = {
+            self._cookie_mode_label(mode): mode
+            for mode in constants.COOKIE_MODES
+        }
+        self.cookies_label.config(text=i18n.translate(constants.LABEL_COOKIES))
+        self.cookies_mode_combo.config(values=self._cookie_mode_choices())
+        self._refresh_cookies_display()
         self.save_path_label.config(
             text=i18n.translate(constants.LABEL_SAVE_PATH)
         )
@@ -733,12 +964,20 @@ class VDownloaderApp:
                 i18n.translate(constants.DIALOG_INPUT_ERROR_TITLE), str(exc)
             )
             return
+        try:
+            self.cookies.yt_dlp_options()
+        except CookiesConfigError as exc:
+            messagebox.showerror(
+                i18n.translate(constants.DIALOG_COOKIES_ERROR_TITLE), str(exc)
+            )
+            return
 
         if self._quality_debounce_id is not None:
             self.root.after_cancel(self._quality_debounce_id)
             self._quality_debounce_id = None
 
         format_selector = self._selected_quality().format_selector
+        cookies = self.cookies
         self._download_active = True
         self.set_download_enabled(False)
         self.set_progress(0)
@@ -747,13 +986,16 @@ class VDownloaderApp:
 
         self._download_thread = threading.Thread(
             target=self._run_download,
-            args=(valid_url, format_selector),
+            args=(valid_url, format_selector, cookies),
             daemon=True,
         )
         self._download_thread.start()
 
     def _run_download(
-        self, url: str, format_selector: str | None
+        self,
+        url: str,
+        format_selector: str | None,
+        cookies: CookiesConfig,
     ) -> None:
         """Run the download service and report its outcome in the UI.
 
@@ -761,15 +1003,23 @@ class VDownloaderApp:
             url (str): Validated video URL to download.
             format_selector (str | None): yt-dlp format expression for the
                 selected quality.
+            cookies (CookiesConfig): Cookie configuration snapshot to use.
 
         """
         try:
             service = VideoDownloaderService(
                 self.save_path,
+                cookies=cookies,
                 progress_callback=self.progress_hook,
                 log_callback=self.write_log,
             )
             service.download(url, format_selector=format_selector)
+        except AgeRestrictedError as exc:
+            self._handle_error(constants.DIALOG_AGE_RESTRICTED_TITLE, exc)
+        except FormatUnavailableError as exc:
+            self._handle_error(constants.DIALOG_FORMAT_ERROR_TITLE, exc)
+        except CookiesConfigError as exc:
+            self._handle_error(constants.DIALOG_COOKIES_ERROR_TITLE, exc)
         except FFmpegNotFoundError as exc:
             self._handle_error(
                 constants.DIALOG_FFMPEG_ERROR_TITLE,

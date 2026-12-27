@@ -9,6 +9,7 @@ The app provides a small GUI where you can paste a video URL, choose a download 
 - English and German UI with automatic language detection and a language switcher
 - Download videos from supported URLs via `yt-dlp`
 - Automatic detection of available quality levels as soon as a URL is entered, selectable in the **Quality** / **Qualität** dropdown
+- Cookie-based authentication for age-restricted videos (via `cookies.txt` or directly from a browser)
 - Choose a custom download directory (defaults to your `Downloads` folder)
 - Progress display and status/log output
 - FFmpeg integration for merging audio/video into MP4
@@ -23,6 +24,7 @@ The app provides a small GUI where you can paste a video URL, choose a download 
 - FFmpeg (`ffmpeg` and `ffprobe`) available either:
   - in a local `ffmpeg/` directory, or
   - installed system-wide and available on `PATH`
+- For YouTube: a supported JavaScript runtime — **Deno 2.3+** (recommended), **Node.js 22+**, Bun 1.2.11+, or QuickJS 2023-12-09+ — and internet access to `github.com` (the app enables `yt-dlp`'s `ejs:github` remote component so the challenge solver script can be downloaded automatically). The app detects runtimes automatically (including common Windows install locations such as Program Files, nvm, and Scoop) and passes them to `yt-dlp`; without a supported runtime, YouTube often drops most formats and downloads fail with "Requested format is not available". If runtime detection fails, the log lists the exact reason for each runtime (e.g. outdated Node.js version).
 
 Python dependencies are listed in `requirements.txt`:
 
@@ -178,20 +180,32 @@ All icons in `resources/` have a transparent exterior background and are bundled
 | macOS | `resources/icon.icns` | `.app` bundle / Finder / Dock icon (`--icon`) |
 | Linux | `resources/icon.png` | Tkinter window icon (`iconphoto`) and desktop entry |
 
-Quelle: [pixabay.com/illustrations/download-cloud-data-online-1956182/](https://pixabay.com/illustrations/download-cloud-data-online-1956182/)  
-Ersteller: [coffeebeanworks](https://pixabay.com/users/coffeebeanworks-558718/)
+Source: [pixabay.com/illustrations/download-cloud-data-online-1956182/](https://pixabay.com/illustrations/download-cloud-data-online-1956182/)  
+Creator: [coffeebeanworks](https://pixabay.com/users/coffeebeanworks-558718/)
 
 ## Usage
 
 1. Launch the application.
 2. If needed, change the language in the **Language** / **Sprache** selector. The choice is saved for the next start.
 3. Paste a video URL (`http://` or `https://`).
-4. (Optional) Choose a quality level from the **Quality** / **Qualität** dropdown once the available levels have been detected ("Best quality (Automatic)" / "Beste Qualität (Automatisch)" is selected by default).
-5. (Optional) Change the download folder.
-6. Click **START DOWNLOAD** / **DOWNLOAD STARTEN**.
-7. Wait for the download and processing to finish.
+4. (Optional) Choose a quality level from the **Quality** / **Qualität** dropdown once the available levels have been detected ("Best quality (Automatic)" / "Beste Qualität (Automatisch)" is selected by default). If detection fails (e.g. for an age-restricted video before cookies are set), the download still works using automatic best quality; after configuring cookies, use **Retry** / **Neu prüfen** to detect the quality levels again.
+5. (Optional) For age-restricted videos, select a cookie source under **Cookies** (see below).
+6. (Optional) Change the download folder.
+7. Click **START DOWNLOAD** / **DOWNLOAD STARTEN**.
+8. Wait for the download and processing to finish.
 
 Downloaded files are saved to the selected folder using the video title as the filename.
+
+## Age-Restricted Videos
+
+Platforms like YouTube require a signed-in, age-verified account to access age-restricted videos. `yt-dlp` cannot bypass this check on its own; the app therefore supports two cookie sources:
+
+1. **Cookies file** / **Cookie-Datei**: Export your browser cookies in Netscape `cookies.txt` format (e.g. with a browser extension such as "Get cookies.txt LOCALLY") while signed in and age-verified, then choose the file in the app.
+2. **Browser** / **Browser**: Select your browser (`chrome`, `firefox`, `edge`, `safari`, `brave`, `chromium`, `opera`, `vivaldi`); `yt-dlp` reads its cookies directly. Close the browser first if reading fails, or fall back to a `cookies.txt` file.
+
+The selected mode, file path, and browser are saved in `~/.v_video_downloader/settings.json` and used both for quality detection and for the download.
+
+> **Note:** Cookies contain session credentials. Keep your `cookies.txt` file private and do not share it. If an age-restricted video still fails, re-export fresh cookies and make sure the account is age-verified.
 
 ## Language
 
@@ -214,6 +228,12 @@ The app starts with the language from your system locale. If no supported locale
 - **Download fails for a specific URL**
   - Verify the URL is valid and supported by `yt-dlp`.
   - Try updating `yt-dlp` to the latest version.
+- **Age-restricted video fails**
+  - Sign in with an age-verified account and configure cookies (see [Age-Restricted Videos](#age-restricted-videos)).
+- **`Requested format is not available` (YouTube)**
+  - Check the log for `JS-Runtime-Prüfung` / `JS runtime check` and `challenge solver` warnings. Install Deno 2.3+ (`https://deno.com`) or upgrade Node.js to 22+, then restart the app so the new `PATH` is picked up. The app enables `ejs:github` so `yt-dlp` can fetch its challenge solver script; make sure `github.com` is reachable.
+  - On Windows, Node.js installed via nvm or Scoop may not be on the `PATH` of a standalone EXE; the app also checks common install folders, but adding `node.exe` to your user `PATH` is recommended.
+  - Rebuild the app so the latest `yt-dlp` is bundled, and make sure the account used for cookies is age-verified.
 - **Build issues**
   - Rebuild using `build.bat` (Windows) or `./build.sh` (Linux/macOS) after cleaning previous build artifacts (`build/`, `dist/`) if needed.
   - On Linux/macOS, ensure `ffmpeg` and `ffprobe` are on `PATH` before building.

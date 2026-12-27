@@ -14,7 +14,7 @@ fi
 
 echo "Installing dependencies..."
 venv/bin/python -m pip install --upgrade pip
-venv/bin/python -m pip install -r requirements.txt
+venv/bin/python -m pip install --upgrade -r requirements.txt
 
 icon_options=()
 case "$(uname -s)" in

@@ -150,6 +150,39 @@ def _load_settings() -> dict[str, object]:
     return data if isinstance(data, dict) else {}
 
 
+def load_setting(key: str) -> object:
+    """Load a single value from the persistent settings file.
+
+    Args:
+        key (str): Setting name.
+
+    Returns:
+        object: Stored value, or None if absent.
+
+    """
+    return _load_settings().get(key)
+
+
+def save_setting(key: str, value: object) -> None:
+    """Persist one setting without discarding other settings.
+
+    Args:
+        key (str): Setting name.
+        value (object): JSON-serializable value to store.
+
+    Raises:
+        OSError: If the settings file cannot be written.
+
+    """
+    settings = _load_settings()
+    settings[key] = value
+    path = get_settings_path()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(settings, file, indent=2, sort_keys=True)
+        file.write("\n")
+
+
 def load_language_setting() -> str | None:
     """Load a previously saved language choice.
 
@@ -157,7 +190,7 @@ def load_language_setting() -> str | None:
         str | None: Saved supported language code, or None if unavailable.
 
     """
-    language = _load_settings().get(constants.LANGUAGE_SETTING_KEY)
+    language = load_setting(constants.LANGUAGE_SETTING_KEY)
     if isinstance(language, str) and language in constants.SUPPORTED_LANGUAGES:
         return language
     return None
@@ -176,13 +209,7 @@ def save_language_setting(language: str) -> None:
     """
     if language not in constants.SUPPORTED_LANGUAGES:
         raise ValueError(f"Unsupported language: {language}")
-    settings = _load_settings()
-    settings[constants.LANGUAGE_SETTING_KEY] = language
-    path = get_settings_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as file:
-        json.dump(settings, file, indent=2, sort_keys=True)
-        file.write("\n")
+    save_setting(constants.LANGUAGE_SETTING_KEY, language)
 
 
 def initialize_language() -> str:

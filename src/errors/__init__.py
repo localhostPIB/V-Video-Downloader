@@ -21,5 +21,17 @@ class QualityExtractionError(VDownloaderError):
     """Raised when available video qualities cannot be retrieved."""
 
 
+class CookiesConfigError(VDownloaderError):
+    """Raised when configured authentication cookies are invalid or unusable."""
+
+
+class AgeRestrictedError(VDownloaderError):
+    """Raised when a video requires sign-in / age verification."""
+
+
+class FormatUnavailableError(VDownloaderError):
+    """Raised when yt-dlp finds no usable format for the requested video."""
+
+
 class DownloadError(VDownloaderError):
     """Raised when a video download or post-processing step fails."""
