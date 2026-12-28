@@ -13,14 +13,17 @@ class FilenameUtils:
 
     _INVALID_CHARS_RE = re.compile(constants.INVALID_FILENAME_CHARS_PATTERN)
     _TRAILING_RE = re.compile(constants.INVALID_FILENAME_TRAILING_PATTERN)
+    _QUOTE_CHARS_RE = re.compile(constants.QUOTE_CHARS_PATTERN)
+    _MULTI_SPACE_RE = re.compile(r"\s+")
 
     @classmethod
     def sanitize_filename(cls, filename: str) -> str:
         """Return a cross-platform-safe file name.
 
-        Problematic characters are replaced, trailing dots/spaces are
-        removed from the name part, and an empty result falls back to a
-        default name.
+        Problematic characters are replaced, quotation marks are
+        replaced with a space, whitespace runs are collapsed, and
+        trailing dots/spaces are removed from the name part. An empty
+        result falls back to a default name.
 
         Args:
             filename (str): Original file name (without directory).
@@ -29,8 +32,15 @@ class FilenameUtils:
             str: Sanitized file name safe for common filesystems.
 
         """
+        # Quotation marks must not appear in file names; replace them
+        # with a space (e.g. 'Video ("Part 1")' -> 'Video ( Part 1 )').
+        name = cls._QUOTE_CHARS_RE.sub(
+            constants.QUOTE_CHARS_REPLACEMENT, filename
+        )
+        # Collapse whitespace runs left behind by the quote replacement.
+        name = cls._MULTI_SPACE_RE.sub(" ", name).strip()
         name = cls._INVALID_CHARS_RE.sub(
-            constants.INVALID_FILENAME_CHARS_REPLACEMENT, filename
+            constants.INVALID_FILENAME_CHARS_REPLACEMENT, name
         )
         stem, ext = os.path.splitext(name)
         stem = cls._TRAILING_RE.sub("", stem)

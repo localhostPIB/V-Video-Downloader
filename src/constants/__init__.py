@@ -82,9 +82,13 @@ URL_SCHEMES: Final[tuple[str, str]] = ("http://", "https://")
 QUALITY_DEBOUNCE_MS: Final[int] = 600
 
 # Filename sanitization (cross-platform: Windows, macOS, Linux)
-INVALID_FILENAME_CHARS_PATTERN: Final[str] = r'[<>:"/\\|?*\x00-\x1f]'
+INVALID_FILENAME_CHARS_PATTERN: Final[str] = r'[<>:/\\|?*\x00-\x1f]'
 INVALID_FILENAME_CHARS_REPLACEMENT: Final[str] = "_"
 INVALID_FILENAME_TRAILING_PATTERN: Final[str] = r"[ .]+$"
+# Quotation marks are replaced with a single space in file names.
+# Includes fullwidth quotes (＂＇) produced by yt-dlp's Windows sanitization.
+QUOTE_CHARS_PATTERN: Final[str] = r'["\'“”‘’„«»‚‛‟‹›＂＇]'
+QUOTE_CHARS_REPLACEMENT: Final[str] = " "
 FILENAME_FALLBACK: Final[str] = "download"
 PROGRESS_KEY_STATUS: Final[str] = "status"
 PROGRESS_KEY_TOTAL_BYTES: Final[str] = "total_bytes"
